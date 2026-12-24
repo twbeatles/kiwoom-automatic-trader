@@ -7,7 +7,7 @@ so this module imports it directly like app/support/widgets.py.
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QLabel, QScrollArea, QVBoxLayout, QWidget
 
 
 def _repolish(widget: QWidget) -> None:
@@ -18,6 +18,24 @@ def _repolish(widget: QWidget) -> None:
             style.polish(widget)
     except Exception:
         pass
+
+
+def set_dynamic_property(widget: QWidget, name: str, value: object) -> None:
+    """Set a QSS dynamic property, repolishing only when it changed."""
+    if widget.property(name) == value:
+        return
+    widget.setProperty(name, value)
+    _repolish(widget)
+
+
+def scroll_page(page: QWidget) -> QScrollArea:
+    """Wrap *page* so a short window scrolls instead of crushing controls."""
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setFrameShape(QFrame.Shape.NoFrame)
+    scroll.setObjectName(page.objectName())
+    scroll.setWidget(page)
+    return scroll
 
 
 def mark_secondary(widget: QWidget) -> QWidget:
@@ -40,7 +58,7 @@ def mark_invalid(widget: QWidget, invalid: bool = True) -> QWidget:
 
 
 def set_connection_badge(widget: QWidget, mode: str) -> QWidget:
-    """Status badge for API connection: connected/connecting/disconnected."""
+    """Status badge for API connection: connected/connecting/failed/disconnected."""
     try:
         widget.setProperty("badge", str(mode))
     except Exception:

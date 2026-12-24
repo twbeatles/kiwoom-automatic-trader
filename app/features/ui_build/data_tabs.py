@@ -2,9 +2,13 @@
 
 # pyright: reportWildcardImportFromLibrary=false
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import *
 
 from app.mixins._typing import TraderMixinBase
+from app.support.components.helpers import mark_secondary, set_dynamic_property
+from app.support.components.tables import setup_table
+from app.support.design_tokens import SPACE_LG
 
 
 class UIBuildDataTabsMixin(TraderMixinBase):
@@ -26,7 +30,9 @@ class UIBuildDataTabsMixin(TraderMixinBase):
                 ("max_loss", "최대 손실"),
             ]
         ):
-            grid.addWidget(QLabel(f"{label}:"), i // 3, (i % 3) * 2)
+            caption = QLabel(label)
+            mark_secondary(caption)
+            grid.addWidget(caption, i // 3, (i % 3) * 2)
             lbl = QLabel("-")
             lbl.setProperty("value", True)
             self.stats_labels[key] = lbl
@@ -34,22 +40,26 @@ class UIBuildDataTabsMixin(TraderMixinBase):
 
         stats_group.setLayout(grid)
         layout.addWidget(stats_group)
-        portfolio_group = QGroupBox("포트폴리오 요약 (PnL/비중/노출)")
+        portfolio_group = QGroupBox("포트폴리오 요약")
         portfolio_grid = QGridLayout()
         self.portfolio_labels = {}
         for i, (key, label) in enumerate(
             [
-                ("pnl", "실현+평가 PnL"),
+                ("pnl", "손익"),
                 ("weight", "상위 비중"),
-                ("exposure", "시장/섹터 노출"),
-                ("health", "외부/동기화"),
+                ("exposure", "시장별 평가액"),
+                ("health", "확인 필요"),
             ]
         ):
-            portfolio_grid.addWidget(QLabel(f"{label}:"), i // 2, (i % 2) * 2)
-            _plbl = QLabel("-")
-            _plbl.setWordWrap(True)
-            self.portfolio_labels[key] = _plbl
-            portfolio_grid.addWidget(_plbl, i // 2, (i % 2) * 2 + 1)
+            caption = QLabel(label)
+            mark_secondary(caption)
+            portfolio_grid.addWidget(caption, i, 0)
+            value = QLabel("-")
+            value.setWordWrap(True)
+            self.portfolio_labels[key] = value
+            portfolio_grid.addWidget(value, i, 1)
+        portfolio_grid.setColumnStretch(1, 1)
+        portfolio_grid.setHorizontalSpacing(SPACE_LG)
         portfolio_group.setLayout(portfolio_grid)
         layout.addWidget(portfolio_group)
         self._refresh_portfolio_cards()
@@ -57,7 +67,7 @@ class UIBuildDataTabsMixin(TraderMixinBase):
         btn_refresh = QPushButton("새로고침")
         btn_refresh.clicked.connect(self._update_stats)
         btn_refresh.clicked.connect(self._refresh_portfolio_cards)
-        layout.addWidget(btn_refresh)
+        layout.addWidget(btn_refresh, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addStretch()
         return widget
 
@@ -84,36 +94,54 @@ class UIBuildDataTabsMixin(TraderMixinBase):
             history = []
         summary = compute_portfolio_summary(universe, external, history, today=today)
         labels["pnl"].setText(
-            f"실현 {summary['realized_pnl']:+,.0f} / 평가 {summary['unrealized_pnl']:+,.0f} / 합계 {summary['total_pnl']:+,.0f}"
+            f"합계 {summary['total_pnl']:+,.0f}원"
+            f" (실현 {summary['realized_pnl']:+,.0f}원, 평가 {summary['unrealized_pnl']:+,.0f}원)"
         )
-        top = (
-            ", ".join(f"{code} {w * 100:.1f}%" for code, w in summary["top_weights"])
-            or "-"
+        total = summary["total_pnl"]
+        set_dynamic_property(
+            labels["pnl"],
+            "profit_state",
+            "up" if total > 0 else ("down" if total < 0 else "flat"),
         )
-        labels["weight"].setText(f"평가 {summary['eval_total']:,.0f} / {top}")
+
+        def stock_name(code):
+            info = universe.get(code) or external.get(code) or {}
+            return str(info.get("name", "") or code)
+
+        top = ", ".join(
+            f"{stock_name(code)} {w * 100:.1f}%"
+            for code, w in summary["top_weights"]
+            if w > 0
+        )
+        labels["weight"].setText(
+            f"{top} (평가 합계 {summary['eval_total']:,.0f}원)" if top else "-"
+        )
         market_top = sorted(
             summary["exposures"]["market"].items(), key=lambda kv: -kv[1]
         )[:2]
-        market_text = (
-            ", ".join(f"{name} {amount:,.0f}" for name, amount in market_top) or "-"
+        labels["exposure"].setText(
+            ", ".join(
+                f"{name} {amount:,.0f}원" for name, amount in market_top if amount
+            )
+            or "-"
         )
-        labels["exposure"].setText(market_text)
         counts = summary["counts"]
+        failed = counts["sync_failed"]
         labels["health"].setText(
-            f"외부 {counts['external']}(읽기전용 {counts['read_only']}) / 동기화실패 {counts['sync_failed']}"
+            f"동기화 실패 {failed}종목, 외부 보유 {counts['external']}종목"
         )
+        set_dynamic_property(labels["health"], "tone", "warning" if failed else "")
 
     def _create_history_tab(self):
         widget = QWidget()
         layout = QVBoxLayout(widget)
 
-        self.history_table = QTableWidget()
-        cols = ["시간", "종목", "구분", "가격", "수량", "금액", "손익", "사유"]
-        self.history_table.setColumnCount(len(cols))
-        self.history_table.setHorizontalHeaderLabels(cols)
-        history_header = self.history_table.horizontalHeader()
-        if history_header is not None:
-            history_header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.history_table = setup_table(
+            QTableWidget(),
+            ["시간", "종목", "구분", "가격", "수량", "금액", "손익", "사유"],
+            numeric=(3, 4, 5, 6),
+            empty="오늘 체결된 거래가 없습니다.",
+        )
         layout.addWidget(self.history_table)
 
         btn_layout = QHBoxLayout()
@@ -147,7 +175,6 @@ class UIBuildDataTabsMixin(TraderMixinBase):
         action_row.addStretch()
         layout.addLayout(action_row)
 
-        self.diagnostic_table = QTableWidget()
         cols = [
             "코드",
             "종목명",
@@ -174,16 +201,12 @@ class UIBuildDataTabsMixin(TraderMixinBase):
             "미체결 수량",
             "동기화 실패 사유",
         ]
-        self.diagnostic_table.setColumnCount(len(cols))
-        self.diagnostic_table.setHorizontalHeaderLabels(cols)
-        diagnostic_header = self.diagnostic_table.horizontalHeader()
-        diagnostic_vertical_header = self.diagnostic_table.verticalHeader()
-        if diagnostic_header is not None:
-            diagnostic_header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        if diagnostic_vertical_header is not None:
-            diagnostic_vertical_header.setVisible(False)
-        self.diagnostic_table.setEditTriggers(
-            QAbstractItemView.EditTrigger.NoEditTriggers
+        self.diagnostic_table = setup_table(
+            QTableWidget(),
+            cols,
+            numeric=(6, 11, 16, 22),
+            widths=[72, 110] + [120] * (len(cols) - 2),
+            empty="진단할 종목이 없습니다. 자동매매를 시작하면 종목별 상태가 표시됩니다.",
         )
         self.diagnostic_table.itemSelectionChanged.connect(
             self._on_diagnostic_selection_changed
@@ -192,7 +215,7 @@ class UIBuildDataTabsMixin(TraderMixinBase):
 
         self.diag_detail_panel = QPlainTextEdit()
         self.diag_detail_panel.setReadOnly(True)
-        self.diag_detail_panel.setMaximumHeight(180)
+        self.diag_detail_panel.setMaximumHeight(120)
         self.diag_detail_panel.setPlainText("선택된 종목이 없습니다.")
         layout.addWidget(self.diag_detail_panel)
 
@@ -228,6 +251,10 @@ class UIBuildDataTabsMixin(TraderMixinBase):
         self.input_secret.setPlaceholderText("키움 Secret Key")
         form1.addRow("시크릿 키:", self.input_secret)
         self.chk_mock = QCheckBox("모의투자 사용")
+        self.chk_mock.setToolTip(
+            "앱 키를 발급받은 환경과 같아야 합니다. 바꾸면 다음 연결부터 적용됩니다."
+        )
+        self.chk_mock.toggled.connect(lambda _on: self._refresh_session_state())
         form1.addRow("", self.chk_mock)
         group1.setLayout(form1)
         layout.addWidget(group1)
@@ -246,20 +273,17 @@ class UIBuildDataTabsMixin(TraderMixinBase):
         group2.setLayout(form2)
         layout.addWidget(group2)
 
-        group3 = QGroupBox("ℹ️ 안내")
-        form3 = QFormLayout()
-        info_auto_start = QLabel(
-            "시장 인텔리전스 관련 설정은 [🧠 인텔리전스 설정] 탭에서 관리합니다.\n자동 실행과 앱 동작 설정은 [🛠 상세 설정 > 시스템]에서 변경합니다."
+        info = QLabel(
+            "뉴스·공시 등 인텔리전스 설정은 [인텔리전스 > 설정], "
+            "자동 실행과 화면 설정은 [시스템 > 상세 설정 > 시스템]에 있습니다."
         )
-        info_auto_start.setWordWrap(True)
-        form3.addRow("", info_auto_start)
-
-        group3.setLayout(form3)
-        layout.addWidget(group3)
+        info.setWordWrap(True)
+        mark_secondary(info)
+        layout.addWidget(info)
 
         btn_save = QPushButton("전체 설정 저장")
         btn_save.clicked.connect(self._save_settings)
-        layout.addWidget(btn_save)
+        layout.addWidget(btn_save, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addStretch()
 
         scroll.setWidget(content_widget)

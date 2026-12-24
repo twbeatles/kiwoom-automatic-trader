@@ -40,6 +40,9 @@ class _Harness(SystemShellMixin):
     def _on_account_changed(self, _account):
         return None
 
+    def _save_settings(self):
+        return None
+
     def _export_csv(self):
         return None
 
@@ -113,15 +116,15 @@ class TestShortcutsAndUISchema(unittest.TestCase):
             "포트폴리오",
             "인텔리전스",
             "시스템",
-            "관심(조건+순위)",
+            "순위·조건검색",
             "차트",
             "호가",
             "조건검색",
             "순위",
             "주문 티켓",
             "인텔리전스 설정",
-            "인텔리전스 현황",
-            "인텔리전스 리플레이",
+            "현황",
+            "리플레이",
             "상세 설정",
             "시스템 진단",
             "API/알림",

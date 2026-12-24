@@ -2,57 +2,76 @@
 
 from typing import Any, Dict, List, Tuple
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QMessageBox, QTableWidgetItem
+from PySide6.QtWidgets import QMessageBox
 
 from app.mixins._typing import TraderMixinBase
+from app.support.components.tables import set_cell
 from app.support.theme import table_status_color
+from app.support.ui_text import display_status
 from config import Config
 
 BackgroundUniversePayload = Tuple[List[str], Dict[str, Dict[str, Any]], List[str]]
+
+# 사용자가 확인해야 하는 상태만 색을 입힌다 (손익 색과 겹치지 않는 역할만 사용)
+STATUS_COLOR_ROLES = {
+    "sync_failed": "error",
+    "buy_submitted": "warning",
+    "sell_submitted": "warning",
+    "buying": "warning",
+    "selling": "warning",
+    "watch": "muted",
+    "cooldown": "muted",
+}
 
 
 class TradingSessionTableMixin(TraderMixinBase):
     def _update_row(self, row, code):
         if row < 0:
             return
-        info = self.universe.get(code, {})
+        external = getattr(self, "external_positions", None) or {}
+        info = self.universe.get(code) or external.get(code) or {}
         profit_rate = 0.0
         if info.get("held", 0) > 0 and info.get("buy_price", 0) > 0:
             profit_rate = (
                 (info["current"] - info["buy_price"]) / info["buy_price"] * 100
             )
 
-        data = [
-            info.get("name", code),
-            f"{info.get('current', 0):,}",
-            f"{info.get('target', 0):,}",
-            info.get("status", ""),
-            str(info.get("held", 0)),
-            f"{info.get('buy_price', 0):,}",
-            f"{profit_rate:.2f}%",
-            f"{info.get('max_profit_rate', 0):.2f}%",
-            f"{info.get('invest_amount', 0):,}",
-        ]
-        _theme = str(getattr(self, "current_theme", "dark") or "dark")
-        for col, text in enumerate(data):
-            text_str = str(text)
-            item = self.table.item(row, col)
-            if item is None:
-                item = QTableWidgetItem(text_str)
-                item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-                self.table.setItem(row, col, item)
-            elif item.text() != text_str:
-                item.setText(text_str)
+        held = int(info.get("held", 0) or 0)
+        buy_price = int(info.get("buy_price", 0) or 0)
+        profit = 0
+        if held > 0 and buy_price > 0:
+            profit = (int(info.get("current", 0) or 0) - buy_price) * held
+        theme = str(getattr(self, "current_theme", "dark") or "dark")
+        profit_color = None
+        if profit_rate:
+            profit_color = table_status_color(
+                theme, "profit_up" if profit_rate > 0 else "profit_down"
+            )
+        status = str(info.get("status", "") or "")
+        status_role = STATUS_COLOR_ROLES.get(status)
 
-            if col == 6:
-                if profit_rate > 0:
-                    item.setForeground(QColor(table_status_color(_theme, "profit_up")))
-                elif profit_rate < 0:
-                    item.setForeground(
-                        QColor(table_status_color(_theme, "profit_down"))
-                    )
+        def number(value):
+            return f"{int(value or 0):,}" if value else "-"
+
+        # 미보유 종목의 0은 "-"로 비워 실제 보유 숫자만 눈에 들어오게 한다
+        cells = [
+            (info.get("name", code), None),
+            (number(info.get("current", 0)), profit_color),
+            (number(info.get("target", 0)), None),
+            (
+                display_status(status),
+                table_status_color(theme, status_role) if status_role else None,
+            ),
+            (number(held), None),
+            (number(buy_price), None),
+            (f"{profit_rate:+.2f}%" if held else "-", profit_color),
+            (f"{profit:+,}" if held else "-", profit_color),
+            (f"{info.get('max_profit_rate', 0):+.2f}%" if held else "-", None),
+            (number(info.get("invest_amount", 0)), None),
+        ]
+        for col, (text, color) in enumerate(cells):
+            set_cell(self.table, row, col, text, color=color)
+        set_cell(self.table, row, 0, cells[0][0], data=code, tooltip=code)
 
     def _refresh_table(self):
         if not self.universe or not self._dirty_codes:
@@ -91,11 +110,26 @@ class TradingSessionTableMixin(TraderMixinBase):
                     self._update_row(row, code)
         finally:
             self.table.setUpdatesEnabled(True)
+        self._refresh_external_rows()
+
+    def _refresh_external_rows(self):
+        """감시 목록 밖 보유 종목을 표 아래쪽에 이어서 보여준다 (자동매매 대상 아님)."""
+        external = getattr(self, "external_positions", None) or {}
+        codes = [
+            code
+            for code, info in external.items()
+            if code not in self.universe and int(info.get("held", 0) or 0) > 0
+        ]
+        first = len(self.universe)
+        if self.table.rowCount() != first + len(codes):
+            self.table.setRowCount(first + len(codes))
+        for offset, code in enumerate(codes):
+            self._update_row(first + offset, code)
 
     def _emergency_liquidate(self):
         """긴급 전체 청산."""
         if not self.is_connected:
-            self.log("API 연결 필요")
+            self._notice_or_log("warning", "긴급청산을 하려면 API 연결이 필요합니다.")
             return
 
         holding_targets = self._collect_liquidation_targets()

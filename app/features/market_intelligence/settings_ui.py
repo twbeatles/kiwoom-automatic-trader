@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import (
     QFormLayout,
+    QGridLayout,
     QGroupBox,
-    QHBoxLayout,
     QLabel,
     QLineEdit,
     QScrollArea,
@@ -187,11 +187,11 @@ class MarketIntelSettingsUIMixin(TraderMixinBase):
         self.chk_market_macro.setChecked(
             bool(cfg.get("providers", {}).get("macro", True))
         )
-        provider_row = QHBoxLayout()
-        provider_row.addWidget(self.chk_market_news)
-        provider_row.addWidget(self.chk_market_dart)
-        provider_row.addWidget(self.chk_market_datalab)
-        provider_row.addWidget(self.chk_market_macro)
+        provider_row = QGridLayout()
+        provider_row.addWidget(self.chk_market_news, 0, 0)
+        provider_row.addWidget(self.chk_market_dart, 0, 1)
+        provider_row.addWidget(self.chk_market_datalab, 1, 0)
+        provider_row.addWidget(self.chk_market_macro, 1, 1)
         source_form.addRow("사용 소스:", provider_row)
 
         self.input_naver_client_id = QLineEdit()

@@ -21,6 +21,7 @@ from app.support.components.helpers import (
     set_connection_badge,
     set_profit_sign,
 )
+from app.support.session_mode import is_mock_session
 from app.support.worker import Worker
 from config import Config
 from telegram_notifier import TelegramNotifier
@@ -203,7 +204,7 @@ class APIAccountMixin(TraderMixinBase):
                 self.telegram.send("Kiwoom Trader 연결됨")
         except Exception as exc:
             self._reset_connection_state()
-            self._set_connection_status("API 연결 실패", "disconnected")
+            self._set_connection_status("API 연결 실패", "failed")
             self.log(f"API 연결 후처리 실패: {exc}")
             QMessageBox.warning(
                 self, "연결 실패", f"연결 후처리 중 오류가 발생했습니다.\n{exc}"
@@ -213,7 +214,7 @@ class APIAccountMixin(TraderMixinBase):
 
     def _on_connect_api_failure(self, error):
         self._reset_connection_state()
-        self._set_connection_status("API 연결 실패", "disconnected")
+        self._set_connection_status("API 연결 실패", "failed")
         message = str(error)
         lower_message = message.lower()
 
@@ -290,6 +291,11 @@ class APIAccountMixin(TraderMixinBase):
         if hasattr(self, "btn_connect"):
             self.btn_connect.setEnabled(True)
             self.btn_connect.setText("API 연결")
+        # 끊긴 뒤에도 이전 잔고가 현재 값처럼 남지 않도록 비운다
+        for attr in ("lbl_deposit", "lbl_equity", "lbl_profit"):
+            label = getattr(self, attr, None)
+            if label is not None:
+                label.setText("-")
 
     def _on_account_changed(self, account):
         self.current_account = (account or "").strip()
@@ -359,12 +365,16 @@ class APIAccountMixin(TraderMixinBase):
                 basis_amount = int(self.deposit)
             self.daily_initial_deposit = basis_amount
 
-        self.lbl_deposit.setText(
-            f"예수금(V) {self.virtual_deposit:,} 원 / (실) {self.deposit:,} 원 / 총자산 {self.total_equity:,} 원"
+        self.lbl_deposit.setText(f"{self.virtual_deposit:,}원")
+        self.lbl_deposit.setToolTip(
+            f"실제 예수금 {self.deposit:,}원에서 주문 예약금 {reserved_total:,}원을 뺀 금액"
         )
+        lbl_equity = getattr(self, "lbl_equity", None)
+        if lbl_equity is not None:
+            lbl_equity.setText(f"{self.total_equity:,}원")
 
         profit = info.total_profit
-        self.lbl_profit.setText(f"손익: {profit:+,} 원")
+        self.lbl_profit.setText(f"{profit:+,}원")
         sign = 1 if profit > 0 else (-1 if profit < 0 else 0)
         if sign == self._last_profit_sign:
             return
@@ -380,7 +390,7 @@ class APIAccountMixin(TraderMixinBase):
 
     def _confirm_live_trading_guard(self) -> bool:
         """실거래 시작 전 보호 확인."""
-        if not Config.LIVE_GUARD_ENABLED or self.chk_mock.isChecked():
+        if not Config.LIVE_GUARD_ENABLED or is_mock_session(self):
             return True
 
         phrase = Config.LIVE_GUARD_PHRASE

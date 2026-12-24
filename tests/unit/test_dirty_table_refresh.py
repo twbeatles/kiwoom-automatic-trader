@@ -11,6 +11,9 @@ class _DummyTable:
     def setUpdatesEnabled(self, value):
         self.updates_enabled = bool(value)
 
+    def rowCount(self):
+        return self.row_count
+
     def setRowCount(self, value):
         self.row_count = int(value)
 

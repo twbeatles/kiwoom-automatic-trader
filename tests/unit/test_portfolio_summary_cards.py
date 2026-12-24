@@ -7,9 +7,19 @@ from app.support.portfolio_summary import compute_portfolio_summary, position_ev
 class _DummyLabel:
     def __init__(self):
         self.text = ""
+        self.tone = None
 
     def setText(self, value):
         self.text = str(value)
+
+    def property(self, _name):
+        return self.tone
+
+    def setProperty(self, _name, value):
+        self.tone = value
+
+    def style(self):
+        return None
 
 
 class TestPortfolioSummary(unittest.TestCase):
@@ -116,8 +126,8 @@ class TestPortfolioSummary(unittest.TestCase):
         )
         harness._refresh_portfolio_cards()
         self.assertIn("1,000", harness.portfolio_labels["pnl"].text)
-        self.assertIn("외부 1", harness.portfolio_labels["health"].text)
-        self.assertIn("동기화실패 1", harness.portfolio_labels["health"].text)
+        self.assertIn("외부 보유 1", harness.portfolio_labels["health"].text)
+        self.assertIn("동기화 실패 1", harness.portfolio_labels["health"].text)
 
 
 if __name__ == "__main__":

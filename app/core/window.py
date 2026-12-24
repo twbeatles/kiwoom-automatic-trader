@@ -116,6 +116,9 @@ class KiwoomProTrader(
         self._trading_start_inflight = False
         self._scheduled_start_requested = False
         self._dirty_codes: Set[str] = set()
+        self._stock_quote_cache: Dict[str, Dict[str, Any]] = {}
+        self._hoga_loaded_code = ""
+        self._log_buffer: Deque[tuple] = deque(maxlen=Config.MAX_LOG_LINES)
         self._code_to_row: Dict[str, int] = {}
         self._last_status_badge = None
         self._last_profit_sign: Optional[int] = None

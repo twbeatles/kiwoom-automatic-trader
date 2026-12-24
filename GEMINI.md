@@ -2,7 +2,7 @@
 
 > 키움증권 REST API 기반 자동매매 프로그램 (v4.5)
 >
-> **최종 업데이트**: 2026-10-08
+> **최종 업데이트**: 2026-12-24
 
 ---
 
@@ -175,6 +175,19 @@ pyinstaller --clean KiwoomTrader.spec
 | `data/decision_audit.jsonl` | 시장 인텔리전스 결정 감사 로그 |
 | `data/order_lifecycle_events.jsonl` | 주문 생명주기 및 신호 전용 주문 감사 로그 |
 | `data/dart_corp_codes.json` | OpenDART 종목코드 캐시 |
+
+---
+
+## 2026-12-24 UI/UX 전면 점검·개선 (v4.6.0)
+
+- 손익 색: 상승·수익·매수=빨강, 하락·손실·매도=파랑 (`app/support/theme.py` `up`/`down`). 초록·노랑은 시스템 상태 전용
+- 실거래 판정은 `app/support/session_mode.py` `is_mock_session()`만 사용
+- 표는 `app/support/components/tables.py` `setup_table`/`set_cell`, 차트·호가는 `market_view.py`, 주문 티켓은 `ui_build/order_ticket.py`
+- 미체결 조회·개별 취소는 `ui_build/open_orders.py` (`fetch_open_orders()`는 조회 실패 시 None)
+- 단축키: 매매 시작 `Ctrl+Shift+R`, 설정 저장 `Ctrl+S`
+- 빌드한 exe의 런타임 파일 위치는 `%LOCALAPPDATA%\KiwoomTrader` (`Config.BASE_DIR`)
+- 상세: `docs/UI_UX_AUDIT_AND_PLAN.md`
+- 검증: 단위 테스트 419 passed, `pyright .` 0 errors, `ruff check`, `refactor_verify` 통과
 
 ---
 

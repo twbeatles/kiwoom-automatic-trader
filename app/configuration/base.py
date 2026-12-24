@@ -3,11 +3,28 @@ Kiwoom Pro Algo-Trader Config v4.5
 REST API 기반 + 확장 기능 설정
 """
 
+import os
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Set
 
-_BASE_PATH = Path(__file__).resolve().parents[2]
+
+def _resolve_base_path() -> Path:
+    """설정·거래내역·로그의 기준 폴더.
+
+    onefile exe에서 ``__file__``은 종료 시 삭제되는 임시 폴더를 가리킨다.
+    exe를 옮기거나 새로 빌드해도 유지되도록 사용자 폴더를 쓴다.
+    """
+    if getattr(sys, "frozen", False):
+        root = os.environ.get("LOCALAPPDATA") or str(Path.home())
+        path = Path(root) / "KiwoomTrader"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+    return Path(__file__).resolve().parents[2]
+
+
+_BASE_PATH = _resolve_base_path()
 
 
 def _default_market_intelligence_config() -> Dict[str, Any]:
@@ -613,7 +630,9 @@ class Config:
     # =========================================================================
     SHORTCUTS = {
         "connect": "Ctrl+L",
-        "start_trading": "Ctrl+S",
+        # Ctrl+S는 Windows 저장 키라 매매 시작에 쓰지 않는다
+        "start_trading": "Ctrl+Shift+R",
+        "save_settings": "Ctrl+S",
         "stop_trading": "Ctrl+Q",
         "emergency_stop": "Ctrl+Shift+X",
         "refresh": "F5",
@@ -807,7 +826,8 @@ class Config:
 상단의 [자동매매 시작] 버튼 클릭
 
 ### ⌨ 단축키
-- Ctrl+S: 매매 시작
+- Ctrl+Shift+R: 매매 시작
+- Ctrl+S: 설정 저장
 - Ctrl+Q: 매매 중지
 - Ctrl+Shift+X: 긴급 청산
 - Ctrl+P: 프로필 관리

@@ -105,10 +105,13 @@ class RestAccountMixin(RestTransport):
         return True
 
     def get_open_orders(self, account_no: str) -> List[OpenOrder]:
-        """미체결 주문 조회.
+        """미체결 주문 조회. 실패하면 빈 리스트를 반환한다."""
+        return self.fetch_open_orders(account_no) or []
 
-        키움 REST TR `ka10075`(미체결요청) 기반.
-        여러 필드명 후보를 허용하고 실패 시 빈 리스트를 반환하여 안전하게 동작하도록 한다.
+    def fetch_open_orders(self, account_no: str) -> Optional[List[OpenOrder]]:
+        """미체결 주문 조회 (`ka10075`). 조회 실패는 None으로 구분한다.
+
+        화면에서 실패를 '미체결 없음'으로 보여주지 않기 위한 원본 메서드다.
         """
         tr_code = self.TR_CODES["ORDER_OPEN"]
         data = {
@@ -124,10 +127,10 @@ class RestAccountMixin(RestTransport):
             )
         except Exception as exc:
             self.logger.warning(f"미체결 주문 조회 예외: {exc}")
-            return []
+            return None
 
         if not result or result.get("return_code") != 0:
-            return []
+            return None
 
         rows = _payload_records(result, "oso", "output")
 

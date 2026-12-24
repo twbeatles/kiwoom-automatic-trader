@@ -283,28 +283,15 @@ class TestNavigationGuard(unittest.TestCase):
         host._goto_workspace(1)
         tabs.setCurrentIndex.assert_called_once_with(1)
 
-    def test_running_switch_asks_and_blocks_on_no(self):
+    def test_running_switch_proceeds_without_dialog(self):
         from unittest.mock import patch
 
         from PySide6.QtWidgets import QMessageBox
 
         host, tabs = self._host(running=True, current=0)
-        with patch.object(
-            QMessageBox, "question", return_value=QMessageBox.StandardButton.No
-        ):
+        with patch.object(QMessageBox, "question") as question:
             host._goto_workspace(3)
-        tabs.setCurrentIndex.assert_not_called()
-
-    def test_running_switch_proceeds_on_yes(self):
-        from unittest.mock import patch
-
-        from PySide6.QtWidgets import QMessageBox
-
-        host, tabs = self._host(running=True, current=0)
-        with patch.object(
-            QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes
-        ):
-            host._goto_workspace(3)
+        question.assert_not_called()
         tabs.setCurrentIndex.assert_called_once_with(3)
 
 

@@ -72,7 +72,7 @@
 
 secret 저장은 keyring이 우선이다. 실전 모드에서 keyring 저장 실패 시 평문 fallback은 기본 차단된다. 명시적으로 `allow_plaintext_secret_fallback = true`를 켠 경우에만 기존 설정 파일 fallback을 허용한다.
 
-로컬 산출물:
+로컬 산출물 (소스 실행은 저장소 폴더, 빌드한 exe는 `%LOCALAPPDATA%\KiwoomTrader` 기준):
 
 - 설정: `kiwoom_settings.json`
 - 토큰 캐시: `kiwoom_token_cache_live.json`, `kiwoom_token_cache_mock.json`

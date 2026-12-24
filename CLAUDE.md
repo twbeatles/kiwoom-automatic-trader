@@ -1,5 +1,29 @@
 # Kiwoom Pro Algo-Trader - Claude AI 개발 가이드
 
+## 2026-12-24 UI/UX 전면 점검·개선 동기화 메모 (릴리즈 v4.6.0)
+
+1. 문서: `docs/UI_UX_AUDIT_AND_PLAN.md` (점검 T-01~T-25, 계획, 결과, 결정 필요 항목)
+
+2. 수정
+- `app/support/theme.py`: 다크/라이트를 단일 `_build()`로 통합, `up`/`down` 토큰 (상승·수익·매수=빨강, 하락·손실·매도=파랑). 초록/노랑은 시스템 상태 전용
+- `app/support/session_mode.py`: `is_mock_session()`이 실거래 판정의 단일 기준 (`auth.mode` 우선, 연결 전에만 `chk_mock`). `chk_mock.isChecked()`로 직접 판정 금지
+- `app/support/components/tables.py`: 모든 표는 `setup_table`/`set_cell` 사용 (숫자 우측 정렬, 빈 상태, 가로 스크롤, 글자 배율)
+- `app/support/components/market_view.py`: `CandleChart`, `OrderBookLadder` (QPainter, 신규 의존성 없음)
+- `app/features/ui_build/order_ticket.py`: 주문 티켓 분리, 전송 전 확인(기본 취소)
+- `app/support/ui_icons_rc.py`: 생성 파일. 아이콘 변경은 `python tools/build_ui_icons.py`
+- `layout.py`: 상단 안전 배지·금액 분리, `_refresh_session_state()`(1초 타이머), 하단 보유 표|로그 좌우 배치
+- 테마/배율 변경 시 QSS 밖의 색·크기는 `system_shell._on_theme_applied()`가 다시 적용
+- 실행 중 화면 이동 확인 제거, 중지 후에도 보유 종목이 있으면 긴급청산 가능, `Alt+1~5` 추가
+- `KiwoomTrader.spec` hiddenimports에 신규 모듈 6개 추가
+- 단축키: 매매 시작 `Ctrl+Shift+R`, `Ctrl+S`는 설정 저장 (매매 시작에 다시 쓰지 않음)
+- `Config.BASE_DIR`: 빌드한 exe는 `%LOCALAPPDATA%\KiwoomTrader`, 소스 실행은 저장소 루트. 런타임 파일은 `Config` 경로만 사용
+- `app/features/ui_build/open_orders.py`: 미체결 조회·개별 취소. 조회 실패 구분이 필요하면 `fetch_open_orders()`(실패 시 None), 기존 `get_open_orders()`는 빈 리스트 계약 유지
+- `table.py` `_refresh_external_rows()`: 외부 보유를 메인 표 하단에 표시. 티켓은 미구독 종목을 5초 REST 폴링
+- 표의 빈 상태는 뷰포트 레이아웃 방식 유지 (Python `eventFilter` 방식은 종료 시 네이티브 크래시)
+
+3. 검증
+- `pytest tests/unit` 419 passed, `refactor_verify`·`compileall`·`ruff check`·`pyright .`(0 errors) 통과, PyInstaller 빌드 성공
+
 ## 2026-10-14 의존성 전면 업그레이드 동기화 메모
 
 1. 수정

@@ -564,4 +564,4 @@ class SettingsSnapshotMixin(TraderMixinBase):
             _snap_theme = settings.get("theme", self.current_theme)
             _apply_snap_theme(self, _snap_theme, _snap_scale)
             if hasattr(self, "combo_theme"):
-                self.combo_theme.setCurrentText(self.current_theme)
+                set_combo_value(self.combo_theme, self.current_theme)

@@ -1,18 +1,19 @@
+from pathlib import Path
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QCheckBox,
     QDialog,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QPushButton,
     QTableWidget,
-    QTableWidgetItem,
     QVBoxLayout,
 )
 
+from app.support.components.tables import set_cell, setup_table
+from config import Config
 from data.providers import StockMasterCacheProvider
 
 
@@ -22,14 +23,16 @@ class StockSearchDialog(QDialog):
     def __init__(self, parent=None, rest_client=None):
         super().__init__(parent)
         self.rest_client = rest_client
-        self.cache_provider = StockMasterCacheProvider()
+        self.cache_provider = StockMasterCacheProvider(
+            str(Path(Config.DATA_DIR) / "stock_master_cache.json")
+        )
         self.selected_codes = []
         self._last_results = []
         self._init_ui()
 
     def _init_ui(self):
         self.setWindowTitle("종목 검색")
-        self.setFixedSize(600, 500)
+        self.resize(640, 520)
 
         layout = QVBoxLayout(self)
         layout.setSpacing(16)
@@ -54,21 +57,13 @@ class StockSearchDialog(QDialog):
         search_layout.addWidget(btn_search)
         layout.addLayout(search_layout)
 
-        self.result_table = QTableWidget()
-        self.result_table.setColumnCount(5)
-        self.result_table.setHorizontalHeaderLabels(
-            ["선택", "종목코드", "종목명", "현재가", "출처"]
+        self.result_table = setup_table(
+            QTableWidget(),
+            ["선택", "종목코드", "종목명", "현재가", "출처"],
+            numeric=(3,),
+            widths=[56, 96, 180, 110, 80],
+            empty="종목명이나 6자리 코드로 검색하세요.",
         )
-        result_header = self.result_table.horizontalHeader()
-        if result_header is not None:
-            result_header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.result_table.setSelectionBehavior(
-            QAbstractItemView.SelectionBehavior.SelectRows
-        )
-        self.result_table.setAlternatingRowColors(True)
-        result_vertical_header = self.result_table.verticalHeader()
-        if result_vertical_header is not None:
-            result_vertical_header.setVisible(False)
         layout.addWidget(self.result_table)
         self.search_status = QLabel(
             "6자리 코드는 API 확인, 종목명은 로컬 캐시에서 검색합니다."
@@ -87,6 +82,7 @@ class StockSearchDialog(QDialog):
 
         btn_close = QPushButton("닫기")
         btn_close.setMinimumHeight(36)
+        btn_close.setProperty("secondary_button", True)
         btn_close.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_close.clicked.connect(self.reject)
 
@@ -130,7 +126,7 @@ class StockSearchDialog(QDialog):
         self._last_results = deduped
         self._render_results(deduped)
         self.search_status.setText(
-            "| ".join(status_parts) if status_parts else "검색 결과 없음"
+            ", ".join(status_parts) if status_parts else "검색 결과 없음"
         )
 
     def _search_code_via_api(self, code: str):
@@ -166,16 +162,10 @@ class StockSearchDialog(QDialog):
 
             chk = QCheckBox()
             self.result_table.setCellWidget(i, 0, chk)
-            self.result_table.setItem(i, 1, QTableWidgetItem(code))
-            self.result_table.setItem(i, 2, QTableWidgetItem(name))
-            self.result_table.setItem(
-                i,
-                3,
-                QTableWidgetItem(f"{current_price:,}" if current_price > 0 else "-"),
-            )
-            self.result_table.setItem(
-                i, 4, QTableWidgetItem("API 확인" if source == "api" else "캐시")
-            )
+            price_text = f"{current_price:,}" if current_price > 0 else "-"
+            source_text = "API 확인" if source == "api" else "캐시"
+            for column, text in enumerate((code, name, price_text, source_text), 1):
+                set_cell(self.result_table, i, column, text)
 
     def _apply(self):
         self.selected_codes = []

@@ -9,6 +9,8 @@ destructive / must-choose cases (§15).
 
 from __future__ import annotations
 
+from html import escape
+
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QFrame,
@@ -51,7 +53,7 @@ class InfoBarHost(QWidget):
         row = QHBoxLayout(bar)
         row.setContentsMargins(12, 8, 8, 8)
         row.setSpacing(8)
-        text = QLabel(f"<b>{title}</b> {body}".strip())
+        text = QLabel(f"<b>{escape(str(title))}</b> {escape(str(body))}".strip())
         text.setWordWrap(True)
         text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         row.addWidget(text, 1)

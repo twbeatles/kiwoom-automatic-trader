@@ -26,11 +26,10 @@ except ModuleNotFoundError:
             return None
 
     keyring = _NoopKeyring()
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QFileDialog, QMessageBox, QTableWidgetItem
+from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from app.mixins._typing import TraderMixinBase
+from app.support.components.tables import set_cell
 from app.support.theme import table_status_color
 from app.support.worker import Worker
 from config import Config
@@ -45,30 +44,7 @@ class PersistenceTradeHistoryMixin(TraderMixinBase):
         today = datetime.datetime.now().strftime("%Y-%m-%d")
         if hasattr(self, "history_table") and record["timestamp"].startswith(today):
             self.history_table.insertRow(0)
-            time_str = record["timestamp"].split("T")[-1][:8]
-            items = [
-                time_str,
-                record.get("name", record.get("code", "")),
-                record.get("type", ""),
-                f"{record.get('price', 0):,}",
-                str(record.get("quantity", 0)),
-                f"{record.get('amount', 0):,}",
-                f"{record.get('profit', 0):+,}",
-                record.get("reason", ""),
-            ]
-            _theme = str(getattr(self, "current_theme", "dark") or "dark")
-            for col, text in enumerate(items):
-                item = QTableWidgetItem(str(text))
-                item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-                if col == 6:
-                    item.setForeground(
-                        QColor(
-                            table_status_color(_theme, "profit_up")
-                            if record.get("profit", 0) > 0
-                            else table_status_color(_theme, "profit_down")
-                        )
-                    )
-                self.history_table.setItem(0, col, item)
+            self._set_history_row(0, record)
         else:
             self._refresh_history_table()
 
@@ -86,6 +62,35 @@ class PersistenceTradeHistoryMixin(TraderMixinBase):
             if callable(check_fn):
                 check_fn()
 
+    def _set_history_row(self, row, record):
+        timestamp = record.get("timestamp", "")
+        time_str = timestamp.split("T")[-1][:8] if "T" in timestamp else timestamp
+        items = [
+            time_str,
+            record.get("name", record.get("code", "")),
+            record.get("type", ""),
+            f"{record.get('price', 0):,}",
+            f"{record.get('quantity', 0):,}",
+            f"{record.get('amount', 0):,}",
+            f"{record.get('profit', 0):+,}" if record.get("profit") else "-",
+            record.get("reason", ""),
+        ]
+        profit = record.get("profit", 0) or 0
+        color = None
+        if profit:
+            color = table_status_color(
+                str(getattr(self, "current_theme", "dark") or "dark"),
+                "profit_up" if profit > 0 else "profit_down",
+            )
+        for col, text in enumerate(items):
+            set_cell(
+                self.history_table,
+                row,
+                col,
+                text,
+                color=color if col == 6 else None,
+            )
+
     def _refresh_history_table(self):
         today = datetime.datetime.now().strftime("%Y-%m-%d")
         today_history = [
@@ -96,38 +101,7 @@ class PersistenceTradeHistoryMixin(TraderMixinBase):
         try:
             self.history_table.setRowCount(len(today_history))
             for row, record in enumerate(reversed(today_history)):
-                timestamp = record.get("timestamp", "")
-                time_str = (
-                    timestamp.split("T")[-1][:8] if "T" in timestamp else timestamp
-                )
-                items = [
-                    time_str,
-                    record.get("name", record.get("code", "")),
-                    record.get("type", ""),
-                    f"{record.get('price', 0):,}",
-                    str(record.get("quantity", 0)),
-                    f"{record.get('amount', 0):,}",
-                    f"{record.get('profit', 0):+,}",
-                    record.get("reason", ""),
-                ]
-                _theme = str(getattr(self, "current_theme", "dark") or "dark")
-                for col, text in enumerate(items):
-                    text_str = str(text)
-                    item = self.history_table.item(row, col)
-                    if item is None:
-                        item = QTableWidgetItem(text_str)
-                        item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-                        self.history_table.setItem(row, col, item)
-                    elif item.text() != text_str:
-                        item.setText(text_str)
-                    if col == 6:
-                        item.setForeground(
-                            QColor(
-                                table_status_color(_theme, "profit_up")
-                                if record.get("profit", 0) > 0
-                                else table_status_color(_theme, "profit_down")
-                            )
-                        )
+                self._set_history_row(row, record)
         finally:
             self.history_table.setUpdatesEnabled(True)
         if hasattr(self, "stats_labels"):

@@ -14,13 +14,87 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QFrame, QListWidget, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtWidgets import (
+    QFrame,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 NAV_ACTION_ORDER_TICKET = "order_ticket"
 NAV_ACTION_THEME = "theme"
 
-_RAIL_WIDTH = 192
+_RAIL_WIDTH = 148
+_ICON_SIZE = 18
+
+# 두 테마 배경 모두에서 3:1 이상인 중간 톤 (아이콘은 항상 라벨과 함께 쓴다)
+_ICON_COLOR = "#7d8590"
+_ICON_SELECTED = "#3b82f6"
+
+
+def _icon_shapes(kind: int) -> list:
+    """Stroke shapes on an 18x18 grid: ('line', points) or ('ellipse', rect)."""
+    return [
+        # 매매: 캔들 두 개
+        [
+            ("line", [(6, 2), (6, 5)]),
+            ("line", [(4, 5), (8, 5), (8, 12), (4, 12), (4, 5)]),
+            ("line", [(6, 12), (6, 16)]),
+            ("line", [(12, 3), (12, 7)]),
+            ("line", [(10, 7), (14, 7), (14, 11), (10, 11), (10, 7)]),
+            ("line", [(12, 11), (12, 14)]),
+        ],
+        # 종목 탐색: 돋보기
+        [("ellipse", (3, 3, 9, 9)), ("line", [(10.8, 10.8), (15.5, 15.5)])],
+        # 포트폴리오: 원 그래프
+        [("ellipse", (2.5, 2.5, 13, 13)), ("line", [(9, 2.5), (9, 9), (15.5, 9)])],
+        # 인텔리전스: 기사
+        [
+            ("line", [(3, 3), (15, 3), (15, 15), (3, 15), (3, 3)]),
+            ("line", [(6, 6.5), (12, 6.5)]),
+            ("line", [(6, 9), (12, 9)]),
+            ("line", [(6, 11.5), (10, 11.5)]),
+        ],
+        # 시스템: 조절 슬라이더
+        [
+            ("line", [(2.5, 5.5), (8, 5.5)]),
+            ("line", [(12, 5.5), (15.5, 5.5)]),
+            ("ellipse", (8, 3.5, 4, 4)),
+            ("line", [(2.5, 12.5), (5, 12.5)]),
+            ("line", [(9, 12.5), (15.5, 12.5)]),
+            ("ellipse", (5, 10.5, 4, 4)),
+        ],
+    ][kind]
+
+
+def _nav_pixmap(kind: int, color: str) -> QPixmap:
+    ratio = 3  # 고배율에서도 선명하도록 크게 그려 축소한다
+    pixmap = QPixmap(_ICON_SIZE * ratio, _ICON_SIZE * ratio)
+    pixmap.setDevicePixelRatio(ratio)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    pen = QPen(QColor(color), 1.4)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(pen)
+    for shape, data in _icon_shapes(kind):
+        if shape == "line":
+            painter.drawPolyline(QPolygonF([QPointF(x, y) for x, y in data]))
+        else:
+            painter.drawEllipse(QRectF(*data))
+    painter.end()
+    return pixmap
+
+
+def _nav_icon(kind: int) -> QIcon:
+    icon = QIcon(_nav_pixmap(kind, _ICON_COLOR))
+    icon.addPixmap(_nav_pixmap(kind, _ICON_SELECTED), QIcon.Mode.Selected)
+    return icon
 
 
 class FluentNavRail(QFrame):
@@ -41,7 +115,7 @@ class FluentNavRail(QFrame):
         self.setFixedWidth(_RAIL_WIDTH)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setContentsMargins(0, 0, 8, 0)
         layout.setSpacing(8)
 
         self._top = QListWidget(self)
@@ -49,8 +123,14 @@ class FluentNavRail(QFrame):
         self._top.setAccessibleName("워크스페이스 목록")
         self._top.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
         self._top.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        for label in labels:
-            self._top.addItem(str(label))
+        self._top.setIconSize(QSize(_ICON_SIZE, _ICON_SIZE))
+        self._top.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        for index, label in enumerate(labels):
+            item = QListWidgetItem(str(label))
+            if index < 5:
+                item.setIcon(_nav_icon(index))
+            item.setToolTip(f"{label} (Alt+{index + 1})")
+            self._top.addItem(item)
         if self._top.count() > 0:
             self._top.setCurrentRow(0)
         self._top.itemClicked.connect(self._on_top_item_activated)
@@ -83,6 +163,12 @@ class FluentNavRail(QFrame):
         row = self._top.row(item)
         if 0 <= row < self._top.count():
             self.requested.emit(row)
+
+    def set_scale(self, scale: float) -> None:
+        """글자 크기 배율에 맞춰 폭과 아이콘을 함께 키운다."""
+        icon = round(_ICON_SIZE * scale)
+        self.setFixedWidth(round(_RAIL_WIDTH * scale))
+        self._top.setIconSize(QSize(icon, icon))
 
     def set_current(self, index: int) -> None:
         """탭 동기화용 선택 반영 (시그널 방출 없음)."""

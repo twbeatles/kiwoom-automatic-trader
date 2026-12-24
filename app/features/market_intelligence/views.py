@@ -8,9 +8,8 @@ from collections import deque
 from pathlib import Path
 from typing import Any, Dict, List, Optional, cast
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -19,12 +18,12 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QTableWidget,
-    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
 from app.mixins._typing import TraderMixinBase
+from app.support.components.tables import set_cell, setup_table
 from app.support.ui_text import (
     REPLAY_AUDIT_CHOICES,
     REPLAY_SCOPE_CHOICES,
@@ -96,13 +95,7 @@ class MarketIntelViewsMixin(TraderMixinBase):
                     str(state.get("last_alert", "") or ""),
                 ]
                 for col, value in enumerate(values):
-                    item = table.item(row, col)
-                    if item is None:
-                        item = QTableWidgetItem(str(value))
-                        table.setItem(row, col, item)
-                    else:
-                        item.setText(str(value))
-                    item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                    set_cell(table, row, col, value)
                 self._market_intel_row_to_code[row] = code
         finally:
             table.setUpdatesEnabled(True)
@@ -578,17 +571,7 @@ class MarketIntelViewsMixin(TraderMixinBase):
                     str(record.get("summary", "") or ""),
                 ]
                 for col, value in enumerate(values):
-                    item = event_table.item(row, col)
-                    if item is None:
-                        item = QTableWidgetItem(str(value))
-                        event_table.setItem(row, col, item)
-                    else:
-                        item.setText(str(value))
-                    item.setTextAlignment(
-                        Qt.AlignmentFlag.AlignCenter
-                        if col < 9
-                        else Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-                    )
+                    set_cell(event_table, row, col, value)
                 self._market_replay_event_row_to_index[row] = row
         finally:
             event_table.setUpdatesEnabled(True)
@@ -614,17 +597,7 @@ class MarketIntelViewsMixin(TraderMixinBase):
                     str(market_intel.get("last_event_id", "") or ""),
                 ]
                 for col, value in enumerate(values):
-                    item = audit_table.item(row, col)
-                    if item is None:
-                        item = QTableWidgetItem(str(value))
-                        audit_table.setItem(row, col, item)
-                    else:
-                        item.setText(str(value))
-                    item.setTextAlignment(
-                        Qt.AlignmentFlag.AlignCenter
-                        if col != 3
-                        else Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-                    )
+                    set_cell(audit_table, row, col, value)
                 self._market_replay_audit_row_to_index[row] = row
         finally:
             audit_table.setUpdatesEnabled(True)
@@ -740,17 +713,7 @@ class MarketIntelViewsMixin(TraderMixinBase):
             table.setRowCount(len(entries))
             for row, entry in enumerate(entries):
                 for col, value in enumerate(timeline_row(entry)):
-                    item = table.item(row, col)
-                    if item is None:
-                        item = QTableWidgetItem(str(value))
-                        table.setItem(row, col, item)
-                    else:
-                        item.setText(str(value))
-                    item.setTextAlignment(
-                        Qt.AlignmentFlag.AlignCenter
-                        if col < 3
-                        else Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-                    )
+                    set_cell(table, row, col, value)
         finally:
             table.setUpdatesEnabled(True)
         self._render_selected_intel_timeline_detail()
@@ -842,7 +805,7 @@ class MarketIntelViewsMixin(TraderMixinBase):
         summary_layout = QVBoxLayout(summary_group)
         self.market_replay_summary_panel = QPlainTextEdit()
         self.market_replay_summary_panel.setReadOnly(True)
-        self.market_replay_summary_panel.setMaximumHeight(220)
+        self.market_replay_summary_panel.setFixedHeight(120)
         self.market_replay_summary_panel.setPlainText("로그를 불러오는 중입니다.")
         summary_layout.addWidget(self.market_replay_summary_panel)
         layout.addWidget(summary_group)
@@ -851,7 +814,6 @@ class MarketIntelViewsMixin(TraderMixinBase):
 
         event_group = QGroupBox("이벤트 로그")
         event_layout = QVBoxLayout(event_group)
-        self.market_replay_event_table = QTableWidget()
         event_cols = [
             "시각",
             "범위",
@@ -864,30 +826,27 @@ class MarketIntelViewsMixin(TraderMixinBase):
             "차단",
             "요약",
         ]
-        self.market_replay_event_table.setColumnCount(len(event_cols))
-        self.market_replay_event_table.setHorizontalHeaderLabels(event_cols)
-        self.market_replay_event_table.setEditTriggers(
-            QAbstractItemView.EditTrigger.NoEditTriggers
+        self.market_replay_event_table = setup_table(
+            QTableWidget(),
+            event_cols,
+            numeric=(5,),
+            widths=[130, 56, 80, 64, 90, 56, 80, 80, 56, 240],
+            empty="기록된 이벤트가 없습니다.",
         )
+        self.market_replay_event_table.setMinimumHeight(170)
         self.market_replay_event_table.itemSelectionChanged.connect(
             self._on_market_replay_event_selection_changed
         )
-        event_header = self.market_replay_event_table.horizontalHeader()
-        if event_header is not None:
-            from PySide6.QtWidgets import QHeaderView
-
-            event_header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         event_layout.addWidget(self.market_replay_event_table)
         self.market_replay_event_detail_panel = QPlainTextEdit()
         self.market_replay_event_detail_panel.setReadOnly(True)
-        self.market_replay_event_detail_panel.setMaximumHeight(220)
+        self.market_replay_event_detail_panel.setFixedHeight(120)
         self.market_replay_event_detail_panel.setPlainText("선택된 이벤트가 없습니다.")
         event_layout.addWidget(self.market_replay_event_detail_panel)
         body_layout.addWidget(event_group, 0, 0)
 
         audit_group = QGroupBox("결정 감사")
         audit_layout = QVBoxLayout(audit_group)
-        self.market_replay_audit_table = QTableWidget()
         audit_cols = [
             "시각",
             "종목",
@@ -899,23 +858,21 @@ class MarketIntelViewsMixin(TraderMixinBase):
             "상태",
             "마지막 이벤트",
         ]
-        self.market_replay_audit_table.setColumnCount(len(audit_cols))
-        self.market_replay_audit_table.setHorizontalHeaderLabels(audit_cols)
-        self.market_replay_audit_table.setEditTriggers(
-            QAbstractItemView.EditTrigger.NoEditTriggers
+        self.market_replay_audit_table = setup_table(
+            QTableWidget(),
+            audit_cols,
+            numeric=(4,),
+            widths=[130, 90, 72, 140, 56, 80, 80, 72, 160],
+            empty="기록된 결정 감사가 없습니다.",
         )
+        self.market_replay_audit_table.setMinimumHeight(170)
         self.market_replay_audit_table.itemSelectionChanged.connect(
             self._on_market_replay_audit_selection_changed
         )
-        audit_header = self.market_replay_audit_table.horizontalHeader()
-        if audit_header is not None:
-            from PySide6.QtWidgets import QHeaderView
-
-            audit_header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         audit_layout.addWidget(self.market_replay_audit_table)
         self.market_replay_audit_detail_panel = QPlainTextEdit()
         self.market_replay_audit_detail_panel.setReadOnly(True)
-        self.market_replay_audit_detail_panel.setMaximumHeight(220)
+        self.market_replay_audit_detail_panel.setFixedHeight(120)
         self.market_replay_audit_detail_panel.setPlainText(
             "선택된 감사 로그가 없습니다."
         )
@@ -925,20 +882,21 @@ class MarketIntelViewsMixin(TraderMixinBase):
         layout.addLayout(body_layout)
         timeline_group = QGroupBox("통합 타임라인 (이벤트+감사)")
         timeline_layout = QVBoxLayout(timeline_group)
-        self.market_replay_timeline_table = QTableWidget()
         timeline_cols = ["시각", "구분", "대상", "내용", "정책/사유"]
-        self.market_replay_timeline_table.setColumnCount(len(timeline_cols))
-        self.market_replay_timeline_table.setHorizontalHeaderLabels(timeline_cols)
-        self.market_replay_timeline_table.setEditTriggers(
-            QAbstractItemView.EditTrigger.NoEditTriggers
+        self.market_replay_timeline_table = setup_table(
+            QTableWidget(),
+            timeline_cols,
+            widths=[140, 64, 100, 320, 180],
+            empty="표시할 타임라인이 없습니다.",
         )
+        self.market_replay_timeline_table.setMinimumHeight(170)
         self.market_replay_timeline_table.itemSelectionChanged.connect(
             self._on_intel_timeline_selection_changed
         )
         timeline_layout.addWidget(self.market_replay_timeline_table)
         self.market_replay_timeline_detail_panel = QPlainTextEdit()
         self.market_replay_timeline_detail_panel.setReadOnly(True)
-        self.market_replay_timeline_detail_panel.setMaximumHeight(160)
+        self.market_replay_timeline_detail_panel.setFixedHeight(120)
         self.market_replay_timeline_detail_panel.setPlainText(
             "선택된 타임라인 항목이 없습니다."
         )
@@ -969,7 +927,6 @@ class MarketIntelViewsMixin(TraderMixinBase):
         control_row.addStretch()
         layout.addLayout(control_row)
 
-        self.market_intel_table = QTableWidget()
         cols = [
             "종목명",
             "인텔리전스 상태",
@@ -985,16 +942,14 @@ class MarketIntelViewsMixin(TraderMixinBase):
             "최근 갱신",
             "최근 알림",
         ]
-        self.market_intel_table.setColumnCount(len(cols))
-        self.market_intel_table.setHorizontalHeaderLabels(cols)
-        header = self.market_intel_table.horizontalHeader()
-        if header is not None:
-            from PySide6.QtWidgets import QHeaderView
-
-            header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.market_intel_table.setEditTriggers(
-            QAbstractItemView.EditTrigger.NoEditTriggers
+        self.market_intel_table = setup_table(
+            QTableWidget(),
+            cols,
+            numeric=(2, 4, 8),
+            widths=[116, 104, 76, 92, 76, 92, 200, 108, 76, 92, 140, 130, 160],
+            empty="감시 중인 종목이 없습니다. 자동매매를 시작하면 종목별 인텔리전스가 표시됩니다.",
         )
+        self.market_intel_table.setMinimumHeight(170)
         self.market_intel_table.itemSelectionChanged.connect(
             self._on_market_intel_selection_changed
         )
@@ -1002,7 +957,7 @@ class MarketIntelViewsMixin(TraderMixinBase):
 
         self.market_intel_detail_panel = QPlainTextEdit()
         self.market_intel_detail_panel.setReadOnly(True)
-        self.market_intel_detail_panel.setMaximumHeight(220)
+        self.market_intel_detail_panel.setFixedHeight(120)
         self.market_intel_detail_panel.setPlainText("선택된 종목이 없습니다.")
         layout.addWidget(self.market_intel_detail_panel)
 

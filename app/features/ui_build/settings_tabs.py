@@ -15,6 +15,7 @@ from app.support.ui_text import (
     PORTFOLIO_MODE_CHOICES,
     STRATEGY_CHOICES,
     populate_combo,
+    set_combo_value,
 )
 from app.support.widgets import NoScrollComboBox, NoScrollDoubleSpinBox, NoScrollSpinBox
 from config import Config
@@ -25,23 +26,6 @@ class UIBuildSettingsTabsMixin(TraderMixinBase):
         widget = QWidget()
         outer = QVBoxLayout(widget)
         outer.setSpacing(14)
-
-        guide_group = QGroupBox("처음 설정 순서")
-        guide_layout = QVBoxLayout(guide_group)
-        guide_label = QLabel(
-            "\n".join(
-                [
-                    "1. 종목을 입력하거나 즐겨찾기에서 불러옵니다.",
-                    "2. 한 종목 투자 비중을 먼저 작게 잡습니다.",
-                    "3. 목표가 민감도(K)로 진입 민감도를 조절합니다.",
-                    "4. 이익 보호 시작과 추적 손절 폭을 정합니다.",
-                    "5. 최대 손절률을 확인한 뒤 자동매매를 시작합니다.",
-                ]
-            )
-        )
-        guide_label.setWordWrap(True)
-        guide_layout.addWidget(guide_label)
-        outer.addWidget(guide_group)
 
         basic_group = QGroupBox("기본 매매 수치")
         layout = QGridLayout(basic_group)
@@ -54,36 +38,36 @@ class UIBuildSettingsTabsMixin(TraderMixinBase):
         self.combo_favorites.currentIndexChanged.connect(self._on_favorite_selected)
         layout.addWidget(self.combo_favorites, 0, 1)
 
-        layout.addWidget(QLabel("종목 입력:"), 0, 2)
+        layout.addWidget(QLabel("종목 입력:"), 1, 0)
         self.input_codes = QLineEdit(Config.DEFAULT_CODES)
         self.input_codes.setAcceptDrops(True)
         self.input_codes.setPlaceholderText("예: 005930,000660 처럼 쉼표로 구분해 입력")
         self.input_codes.dragEnterEvent = self._drag_enter_codes
         self.input_codes.dropEvent = self._drop_codes
-        layout.addWidget(self.input_codes, 0, 3, 1, 3)
+        layout.addWidget(self.input_codes, 1, 1, 1, 3)
 
-        btn_save_fav = QPushButton("저장")
+        btn_save_fav = QPushButton("즐겨찾기로 저장")
         btn_save_fav.setToolTip("현재 입력한 종목을 즐겨찾기로 저장합니다.")
         btn_save_fav.clicked.connect(self._save_favorite)
-        layout.addWidget(btn_save_fav, 0, 6)
+        layout.addWidget(btn_save_fav, 0, 2)
 
-        layout.addWidget(QLabel("한 종목 투자 비중:"), 1, 0)
+        layout.addWidget(QLabel("한 종목 투자 비중:"), 2, 0)
         self.spin_betting = NoScrollDoubleSpinBox()
         self.spin_betting.setRange(1, 100)
         self.spin_betting.setValue(Config.DEFAULT_BETTING_RATIO)
         self.spin_betting.setSuffix("%")
         self.spin_betting.setToolTip("한 종목에 전체 자금의 몇 %를 배분할지 정합니다.")
-        layout.addWidget(self.spin_betting, 1, 1)
+        layout.addWidget(self.spin_betting, 2, 1)
 
-        layout.addWidget(QLabel("목표가 민감도(K):"), 1, 2)
+        layout.addWidget(QLabel("목표가 민감도(K):"), 2, 2)
         self.spin_k = NoScrollDoubleSpinBox()
         self.spin_k.setRange(0.1, 1.0)
         self.spin_k.setSingleStep(0.1)
         self.spin_k.setValue(Config.DEFAULT_K_VALUE)
         self.spin_k.setToolTip("값이 클수록 목표가가 멀어져 진입이 더 신중해집니다.")
-        layout.addWidget(self.spin_k, 1, 3)
+        layout.addWidget(self.spin_k, 2, 3)
 
-        layout.addWidget(QLabel("이익 보호 시작:"), 1, 4)
+        layout.addWidget(QLabel("이익 보호 시작:"), 3, 0)
         self.spin_ts_start = NoScrollDoubleSpinBox()
         self.spin_ts_start.setRange(0.5, 20)
         self.spin_ts_start.setValue(Config.DEFAULT_TS_START)
@@ -91,30 +75,33 @@ class UIBuildSettingsTabsMixin(TraderMixinBase):
         self.spin_ts_start.setToolTip(
             "수익률이 이 기준을 넘으면 추적 손절이 시작됩니다."
         )
-        layout.addWidget(self.spin_ts_start, 1, 5)
+        layout.addWidget(self.spin_ts_start, 3, 1)
 
-        layout.addWidget(QLabel("추적 손절 폭:"), 2, 0)
+        layout.addWidget(QLabel("추적 손절 폭:"), 3, 2)
         self.spin_ts_stop = NoScrollDoubleSpinBox()
         self.spin_ts_stop.setRange(0.5, 10)
         self.spin_ts_stop.setValue(Config.DEFAULT_TS_STOP)
         self.spin_ts_stop.setSuffix("%")
         self.spin_ts_stop.setToolTip("최고 수익률에서 이만큼 밀리면 매도합니다.")
-        layout.addWidget(self.spin_ts_stop, 2, 1)
+        layout.addWidget(self.spin_ts_stop, 3, 3)
 
-        layout.addWidget(QLabel("최대 손절률:"), 2, 2)
+        layout.addWidget(QLabel("최대 손절률:"), 4, 0)
         self.spin_loss = NoScrollDoubleSpinBox()
         self.spin_loss.setRange(0.5, 10)
         self.spin_loss.setValue(Config.DEFAULT_LOSS_CUT)
         self.spin_loss.setSuffix("%")
         self.spin_loss.setToolTip("매수 후 손실이 이 기준을 넘으면 손절합니다.")
-        layout.addWidget(self.spin_loss, 2, 3)
+        layout.addWidget(self.spin_loss, 4, 1)
 
         note_label = QLabel(
-            "초보자 권장: 투자 비중은 낮게 시작하고, 기본값에서 하나씩만 조절하세요."
+            "처음이라면 종목 입력, 투자 비중, 손절률 순서로 정하고 나머지는 기본값에서 "
+            "하나씩만 조절하세요."
         )
         note_label.setWordWrap(True)
         mark_secondary(note_label)
-        layout.addWidget(note_label, 3, 0, 1, 7)
+        layout.addWidget(note_label, 5, 0, 1, 4)
+        layout.setColumnStretch(1, 1)
+        layout.setColumnStretch(3, 1)
 
         outer.addWidget(basic_group)
         outer.addStretch()
@@ -755,14 +742,17 @@ class UIBuildSettingsTabsMixin(TraderMixinBase):
         lbl_theme.setToolTip("다크/라이트 테마 (Ctrl+T로 전환)")
         g6.addWidget(lbl_theme, 3, 0)
         self.combo_theme = NoScrollComboBox()
-        self.combo_theme.addItems(["auto", "dark", "light"])
+        populate_combo(
+            self.combo_theme,
+            (("시스템 설정 따름", "auto"), ("다크", "dark"), ("라이트", "light")),
+        )
         self.combo_theme.setToolTip("UI 테마 선택")
         self.combo_theme.setAccessibleName("테마 선택")
         self.combo_theme.currentTextChanged.connect(self._on_theme_combo_changed)
         g6.addWidget(self.combo_theme, 3, 1)
 
         lbl_font_scale = QLabel("UI 글자 크기")
-        lbl_font_scale.setToolTip("0.85~1.5 배율 (WCAG 1.4.4 텍스트 크기 조정)")
+        lbl_font_scale.setToolTip("0.85배에서 1.5배까지 조정합니다")
         g6.addWidget(lbl_font_scale, 3, 2)
         self.spin_ui_font_scale = NoScrollDoubleSpinBox()
         self.spin_ui_font_scale.setRange(
@@ -780,15 +770,18 @@ class UIBuildSettingsTabsMixin(TraderMixinBase):
 
         lbl_density = QLabel("UI 밀도")
         lbl_density.setToolTip(
-            "comfortable: 메뉴/버튼 간격을 넓혀 고배율에서 고르기 쉽습니다."
+            "넓게: 메뉴와 버튼 간격을 넓혀 고배율에서 고르기 쉽습니다."
         )
         g6.addWidget(lbl_density, 4, 0)
         self.combo_ui_density = NoScrollComboBox()
-        self.combo_ui_density.addItems(["compact", "comfortable"])
+        populate_combo(
+            self.combo_ui_density,
+            (("촘촘하게", "compact"), ("넓게", "comfortable")),
+        )
         self.combo_ui_density.setToolTip("UI 밀도 선택")
         self.combo_ui_density.setAccessibleName("UI 밀도 선택")
-        self.combo_ui_density.setCurrentText(
-            str(getattr(Config, "DEFAULT_UI_DENSITY", "compact"))
+        set_combo_value(
+            self.combo_ui_density, getattr(Config, "DEFAULT_UI_DENSITY", "compact")
         )
         self.combo_ui_density.currentTextChanged.connect(self._on_density_changed)
         g6.addWidget(self.combo_ui_density, 4, 1)

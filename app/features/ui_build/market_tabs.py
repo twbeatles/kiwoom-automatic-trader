@@ -5,129 +5,107 @@
 from PySide6.QtWidgets import *
 
 from app.mixins._typing import TraderMixinBase
+from app.support.components.helpers import make_section_header
+from app.support.components.market_view import CandleChart, OrderBookLadder
+from app.support.components.tables import setup_table
+from app.support.design_tokens import SPACE_XS
 from app.support.widgets import NoScrollComboBox
 
 
 class UIBuildMarketTabsMixin(TraderMixinBase):
+    def _stock_code_input(self, on_submit):
+        """종목코드 입력칸 (Enter = 조회)."""
+        field = QLineEdit("005930")
+        field.setMaxLength(6)
+        field.setMinimumWidth(88)
+        field.setMaximumWidth(140)
+        field.setAccessibleName("종목코드")
+        field.returnPressed.connect(on_submit)
+        return field
+
     def _create_chart_tab(self):
-        """차트 시각화 탭"""
+        """캔들 차트 탭 (표 보기 전환 가능)"""
         widget = QWidget()
         layout = QVBoxLayout(widget)
+        layout.setContentsMargins(0, SPACE_XS, 0, 0)
 
-        # 종목 선택
         ctrl_layout = QHBoxLayout()
-        ctrl_layout.addWidget(QLabel("종목코드:"))
-        self.chart_code_input = QLineEdit("005930")
-        self.chart_code_input.setMaximumWidth(100)
+        ctrl_layout.addWidget(QLabel("종목코드"))
+        self.btn_chart_load = QPushButton("차트 조회")
+        self.btn_chart_load.clicked.connect(self._load_chart)
+        self.chart_code_input = self._stock_code_input(self.btn_chart_load.click)
         ctrl_layout.addWidget(self.chart_code_input)
 
         self.chart_type_combo = NoScrollComboBox()
         self.chart_type_combo.addItems(
             ["일봉", "주봉", "1분봉", "5분봉", "15분봉", "30분봉", "60분봉"]
         )
+        self.chart_type_combo.setAccessibleName("봉 종류")
         ctrl_layout.addWidget(self.chart_type_combo)
+        ctrl_layout.addWidget(self.btn_chart_load)
 
-        btn_load = QPushButton("차트 조회")
-        btn_load.clicked.connect(self._load_chart)
-        ctrl_layout.addWidget(btn_load)
-        ctrl_layout.addStretch()
+        self.chart_info = QLabel("")
+        self.chart_info.setProperty("hint", True)
+        ctrl_layout.addWidget(self.chart_info, 1)
+        btn_table = QPushButton("표로 보기")
+        btn_table.setCheckable(True)
+        ctrl_layout.addWidget(btn_table)
         layout.addLayout(ctrl_layout)
 
-        # 차트 영역 (테이블로 대체 - pyqtgraph 없을 시)
-        self.chart_table = QTableWidget()
-        self.chart_table.setColumnCount(6)
-        self.chart_table.setHorizontalHeaderLabels(
-            ["날짜", "시가", "고가", "저가", "종가", "거래량"]
+        self.candle_chart = CandleChart()
+        self.chart_table = setup_table(
+            QTableWidget(),
+            ["날짜", "시가", "고가", "저가", "종가", "거래량"],
+            numeric=range(1, 6),
+            empty="종목코드를 입력하고 차트를 조회하세요.",
         )
-        chart_header = self.chart_table.horizontalHeader()
-        if chart_header is not None:
-            chart_header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        layout.addWidget(self.chart_table)
-
-        # 차트 정보
-        self.chart_info = QLabel("차트를 조회하세요")
-        self.chart_info.setProperty("hint", True)
-        layout.addWidget(self.chart_info)
-
+        stack = QStackedWidget()
+        stack.addWidget(self.candle_chart)
+        stack.addWidget(self.chart_table)
+        btn_table.toggled.connect(lambda on: stack.setCurrentIndex(int(on)))
+        layout.addWidget(stack, 1)
         return widget
 
     def _create_orderbook_tab(self):
-        """호가창 탭"""
+        """호가 사다리 탭"""
         widget = QWidget()
         layout = QVBoxLayout(widget)
+        layout.setContentsMargins(0, SPACE_XS, 0, 0)
 
-        # 종목 선택
         ctrl_layout = QHBoxLayout()
-        ctrl_layout.addWidget(QLabel("종목코드:"))
-        self.hoga_code_input = QLineEdit("005930")
-        self.hoga_code_input.setMaximumWidth(100)
+        ctrl_layout.addWidget(QLabel("종목코드"))
+        self.btn_hoga_load = QPushButton("호가 조회")
+        self.btn_hoga_load.clicked.connect(self._load_orderbook)
+        self.hoga_code_input = self._stock_code_input(self.btn_hoga_load.click)
         ctrl_layout.addWidget(self.hoga_code_input)
-
-        btn_load = QPushButton("호가 조회")
-        btn_load.clicked.connect(self._load_orderbook)
-        ctrl_layout.addWidget(btn_load)
-        ctrl_layout.addStretch()
+        ctrl_layout.addWidget(self.btn_hoga_load)
+        self.hoga_info = QLabel("")
+        self.hoga_info.setProperty("value", True)
+        ctrl_layout.addWidget(self.hoga_info, 1)
         layout.addLayout(ctrl_layout)
 
-        # 호가 테이블 그룹
-        hoga_group = QGroupBox("10단 호가")
-        hoga_layout = QHBoxLayout()
-        hoga_layout.setSpacing(10)
-
-        # 매도 호가 테이블
-        self.ask_table = QTableWidget(10, 2)
-        self.ask_table.setHorizontalHeaderLabels(["매도호가", "잔량"])
-        ask_vertical_header = self.ask_table.verticalHeader()
-        ask_horizontal_header = self.ask_table.horizontalHeader()
-        if ask_vertical_header is not None:
-            ask_vertical_header.setVisible(False)  # 행 번호 숨김
-        if ask_horizontal_header is not None:
-            ask_horizontal_header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.ask_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.ask_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        self.ask_table.setFixedHeight(320)
-        for i in range(10):
-            self.ask_table.setRowHeight(i, 28)
-        hoga_layout.addWidget(self.ask_table)
-
-        # 매수 호가 테이블
-        self.bid_table = QTableWidget(10, 2)
-        self.bid_table.setHorizontalHeaderLabels(["매수호가", "잔량"])
-        bid_vertical_header = self.bid_table.verticalHeader()
-        bid_horizontal_header = self.bid_table.horizontalHeader()
-        if bid_vertical_header is not None:
-            bid_vertical_header.setVisible(False)  # 행 번호 숨김
-        if bid_horizontal_header is not None:
-            bid_horizontal_header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.bid_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.bid_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        self.bid_table.setFixedHeight(320)
-        for i in range(10):
-            self.bid_table.setRowHeight(i, 28)
-        hoga_layout.addWidget(self.bid_table)
-
-        hoga_group.setLayout(hoga_layout)
-        layout.addWidget(hoga_group)
-
-        # 총 잔량 표시
-        self.hoga_info = QLabel("총 매도잔량: - | 총 매수잔량: -")
-        self.hoga_info.setProperty("value", True)
-        layout.addWidget(self.hoga_info)
-
-        layout.addStretch()
+        self.hoga_table = OrderBookLadder()
+        self.hoga_table.price_activated.connect(self._fill_ticket_price)
+        layout.addWidget(self.hoga_table, 1)
         return widget
 
     def _create_condition_tab(self):
-        """조건검색 탭"""
+        """조건검색 패널"""
         widget = QWidget()
         layout = QVBoxLayout(widget)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(make_section_header("조건검색"))
 
-        # 조건식 선택
         ctrl_layout = QHBoxLayout()
-        ctrl_layout.addWidget(QLabel("조건식:"))
         self.condition_combo = NoScrollComboBox()
-        self.condition_combo.setMinimumWidth(200)
-        ctrl_layout.addWidget(self.condition_combo)
+        # 긴 조건식 이름이 좁은 창에서 실행 버튼을 밀어내지 않게 한다
+        self.condition_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.condition_combo.setMinimumContentsLength(6)
+        self.condition_combo.setPlaceholderText("조건식 목록을 불러오세요")
+        self.condition_combo.setAccessibleName("조건식")
+        ctrl_layout.addWidget(self.condition_combo, 1)
 
         btn_refresh = QPushButton("목록 갱신")
         btn_refresh.clicked.connect(self._load_conditions)
@@ -136,42 +114,44 @@ class UIBuildMarketTabsMixin(TraderMixinBase):
         btn_search = QPushButton("검색 실행")
         btn_search.clicked.connect(self._execute_condition)
         ctrl_layout.addWidget(btn_search)
-
-        btn_apply = QPushButton("종목 적용")
-        btn_apply.clicked.connect(self._apply_condition_result)
-        ctrl_layout.addWidget(btn_apply)
-        ctrl_layout.addStretch()
         layout.addLayout(ctrl_layout)
 
-        # 검색 결과
-        self.condition_table = QTableWidget()
-        self.condition_table.setColumnCount(5)
-        self.condition_table.setHorizontalHeaderLabels(
-            ["종목코드", "종목명", "현재가", "등락률", "거래량"]
+        self.condition_table = setup_table(
+            QTableWidget(),
+            ["종목코드", "종목명", "현재가", "등락률", "거래량"],
+            numeric=(2, 3, 4),
+            empty="조건식을 고르고 검색을 실행하세요.",
         )
-        condition_header = self.condition_table.horizontalHeader()
-        if condition_header is not None:
-            condition_header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        layout.addWidget(self.condition_table)
+        self._wire_stock_table(self.condition_table)
+        layout.addWidget(self.condition_table, 1)
 
-        self.condition_info = QLabel("조건검색 결과가 여기에 표시됩니다")
-        layout.addWidget(self.condition_info)
-
+        footer = QHBoxLayout()
+        self.condition_info = QLabel("")
+        self.condition_info.setProperty("hint", True)
+        footer.addWidget(self.condition_info, 1)
+        btn_apply = QPushButton("감시 종목으로 적용")
+        btn_apply.setToolTip("검색 결과 상위 10개로 매매 화면의 종목 입력을 바꿉니다.")
+        btn_apply.clicked.connect(self._apply_condition_result)
+        footer.addWidget(btn_apply)
+        layout.addLayout(footer)
         return widget
 
     def _create_ranking_tab(self):
-        """순위 정보 탭"""
+        """순위 패널"""
         widget = QWidget()
         layout = QVBoxLayout(widget)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(make_section_header("순위"))
 
-        # 순위 유형 선택
         ctrl_layout = QHBoxLayout()
         self.ranking_type = NoScrollComboBox()
         self.ranking_type.addItems(["거래량 상위", "상승률 상위", "하락률 상위"])
+        self.ranking_type.setAccessibleName("순위 종류")
         ctrl_layout.addWidget(self.ranking_type)
 
         self.ranking_market = NoScrollComboBox()
         self.ranking_market.addItems(["전체", "코스피", "코스닥"])
+        self.ranking_market.setAccessibleName("시장")
         ctrl_layout.addWidget(self.ranking_market)
 
         btn_load = QPushButton("순위 조회")
@@ -180,15 +160,20 @@ class UIBuildMarketTabsMixin(TraderMixinBase):
         ctrl_layout.addStretch()
         layout.addLayout(ctrl_layout)
 
-        # 순위 테이블
-        self.ranking_table = QTableWidget()
-        self.ranking_table.setColumnCount(6)
-        self.ranking_table.setHorizontalHeaderLabels(
-            ["순위", "종목코드", "종목명", "현재가", "등락률", "거래량"]
+        self.ranking_table = setup_table(
+            QTableWidget(),
+            ["순위", "종목코드", "종목명", "현재가", "등락률", "거래량"],
+            numeric=(0, 3, 4, 5),
+            widths=(48, 76, 120, 84, 72, 100),
+            empty="순위 종류와 시장을 고르고 조회하세요.",
         )
-        ranking_header = self.ranking_table.horizontalHeader()
-        if ranking_header is not None:
-            ranking_header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        layout.addWidget(self.ranking_table)
-
+        self._wire_stock_table(self.ranking_table)
+        layout.addWidget(self.ranking_table, 1)
         return widget
+
+    def _wire_stock_table(self, table):
+        table.setMinimumHeight(180)
+        table.itemSelectionChanged.connect(lambda: self._link_selected_stock(table))
+        table.cellDoubleClicked.connect(
+            lambda _row, _column: self._open_chart_for_selection(table)
+        )

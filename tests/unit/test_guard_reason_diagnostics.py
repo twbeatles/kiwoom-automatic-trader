@@ -15,6 +15,9 @@ class _DummyItem:
     def setText(self, text):
         self._text = str(text)
 
+    def setData(self, *_args):
+        return None
+
     def setTextAlignment(self, *_args, **_kwargs):
         return None
 
@@ -23,6 +26,9 @@ class _DummyItem:
 
 
 class _DummyTable:
+    def property(self, _name):
+        return None
+
     def __init__(self):
         self._rows = 0
         self._items = {}
@@ -73,7 +79,7 @@ class _Harness:
 class TestGuardReasonDiagnostics(unittest.TestCase):
     def test_guard_reason_column_is_populated(self):
         trader = _Harness()
-        with patch("app.features.diagnostics.mixin.QTableWidgetItem", _DummyItem):
+        with patch("app.support.components.tables.QTableWidgetItem", _DummyItem):
             trader._refresh_diagnostics()
 
         market_state_item = trader.diagnostic_table.item(0, 12)

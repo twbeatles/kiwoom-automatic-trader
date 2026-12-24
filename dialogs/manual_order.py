@@ -26,7 +26,7 @@ class ManualOrderDialog(QDialog):
 
     def _init_ui(self):
         self.setWindowTitle("수동 주문")
-        self.setFixedSize(450, 420)
+        self.setMinimumSize(420, 420)
         parent = self.parent()
         if isinstance(parent, QWidget) and parent.styleSheet():
             self.setStyleSheet(parent.styleSheet())
@@ -56,6 +56,7 @@ class ManualOrderDialog(QDialog):
         self.spin_qty = QSpinBox()
         self.spin_qty.setRange(1, 100000)
         self.spin_qty.setValue(1)
+        self.spin_qty.setGroupSeparatorShown(True)
         self.spin_qty.setMinimumHeight(36)
         form.addRow("주문수량:", self.spin_qty)
 
@@ -68,6 +69,7 @@ class ManualOrderDialog(QDialog):
         self.spin_price = QSpinBox()
         self.spin_price.setRange(0, 10000000)
         self.spin_price.setValue(0)
+        self.spin_price.setGroupSeparatorShown(True)
         self.spin_price.setEnabled(False)
         self.spin_price.setMinimumHeight(36)
         form.addRow("주문가격:", self.spin_price)
@@ -112,11 +114,21 @@ class ManualOrderDialog(QDialog):
             )
             return
 
+        qty = self.spin_qty.value()
+        side = self.combo_type.currentText()
+        if self.combo_price_type.currentIndex() == 1:
+            price = self.spin_price.value()
+            price_text = f"지정가 {price:,}원\n주문금액: {price * qty:,}원"
+        else:
+            price_text = "시장가 (체결 시점 가격)"
+        # 키보드로 넘기다 주문이 나가지 않도록 기본 버튼은 '아니요'
         confirm = QMessageBox.question(
             self,
-            "주문 확인",
-            f"종목: {code}\n유형: {self.combo_type.currentText()}\n"
-            f"수량: {self.spin_qty.value()}주\n\n실행하시겠습니까?",
+            f"{side} 주문 확인",
+            f"종목: {code}\n유형: {side}\n수량: {qty:,}주\n가격: {price_text}\n\n"
+            "이 주문을 보낼까요?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
         )
 
         if confirm == QMessageBox.StandardButton.Yes:

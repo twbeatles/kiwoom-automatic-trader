@@ -151,7 +151,7 @@ class PersistenceSettingsIOMixin(TraderMixinBase):
                 )
             ),
             "ui_density": str(
-                self.combo_ui_density.currentText()
+                combo_value(self.combo_ui_density, "compact")
                 if hasattr(self, "combo_ui_density")
                 else getattr(
                     self, "ui_density", getattr(Config, "DEFAULT_UI_DENSITY", "compact")
@@ -718,7 +718,7 @@ class PersistenceSettingsIOMixin(TraderMixinBase):
             if hasattr(self, "combo_ui_density"):
                 try:
                     self.combo_ui_density.blockSignals(True)
-                    self.combo_ui_density.setCurrentText(saved_density)
+                    set_combo_value(self.combo_ui_density, saved_density)
                 finally:
                     self.combo_ui_density.blockSignals(False)
             from app.support.theme import clamp_theme_mode as _clamp_theme_mode
@@ -739,8 +739,9 @@ class PersistenceSettingsIOMixin(TraderMixinBase):
             ):
                 _apply_loaded_theme(self, saved_theme, saved_scale, saved_density)
             if hasattr(self, "combo_theme"):
-                self.combo_theme.setCurrentText(
-                    str(getattr(self, "ui_theme_mode", self.current_theme))
+                set_combo_value(
+                    self.combo_theme,
+                    str(getattr(self, "ui_theme_mode", self.current_theme)),
                 )
 
             # v3+ strategy/backtest UI restore

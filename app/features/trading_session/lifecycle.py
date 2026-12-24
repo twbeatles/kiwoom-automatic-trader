@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional, Tuple, cast
 from PySide6.QtWidgets import QMessageBox
 
 from app.mixins._typing import TraderMixinBase
+from app.support.session_mode import is_mock_session
 from app.support.worker import Worker
 from config import Config
 
@@ -80,7 +81,7 @@ class TradingSessionLifecycleMixin(TraderMixinBase):
                 getattr(Config, "DEFAULT_EXECUTION_MODE", "signal_only"),
             )
         )
-        is_mock = bool(hasattr(self, "chk_mock") and self.chk_mock.isChecked())
+        is_mock = is_mock_session(self)
         intel_cfg = getattr(cfg, "market_intelligence", {}) if cfg is not None else {}
         source_policy = (
             intel_cfg.get("source_policy", {})
@@ -190,7 +191,7 @@ class TradingSessionLifecycleMixin(TraderMixinBase):
         self._log_trading_preflight(valid_codes)
 
         # Keep live routing constrained to KR stock long path in phase-1.
-        is_mock = bool(hasattr(self, "chk_mock") and self.chk_mock.isChecked())
+        is_mock = is_mock_session(self)
         if cfg is not None and not is_mock:
             if str(getattr(cfg, "asset_scope", "kr_stock_live")) != "kr_stock_live":
                 QMessageBox.warning(

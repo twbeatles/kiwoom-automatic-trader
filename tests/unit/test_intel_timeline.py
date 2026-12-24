@@ -88,6 +88,9 @@ class TestIntelTimeline(unittest.TestCase):
                 self._value = str(value)
 
         class _Table:
+            def property(self, _name):
+                return None
+
             def __init__(self):
                 self.rows = 0
                 self.cells = {}

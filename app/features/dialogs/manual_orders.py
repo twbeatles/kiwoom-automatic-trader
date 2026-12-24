@@ -5,6 +5,7 @@ from typing import Any, Dict
 from PySide6.QtWidgets import QDialog, QMessageBox
 
 from app.mixins._typing import TraderMixinBase
+from app.support.session_mode import is_mock_session
 from app.support.worker import Worker
 from config import Config
 
@@ -15,10 +16,7 @@ class ManualOrdersMixin(TraderMixinBase):
     def _manual_order_live_guard_required(self) -> bool:
         if not bool(getattr(Config, "LIVE_GUARD_ENABLED", True)):
             return False
-        chk_mock = getattr(self, "chk_mock", None)
-        if chk_mock is None:
-            return False
-        return not bool(chk_mock.isChecked())
+        return not is_mock_session(self, default=True)
 
     def _estimate_manual_order_price(self, order: dict) -> int:
         if not isinstance(order, dict):
@@ -232,6 +230,13 @@ class ManualOrdersMixin(TraderMixinBase):
                     price=int(order.get("expected_price", order.get("price", 0)) or 0),
                     reason="MANUAL_ORDER",
                     payload=dict(order),
+                )
+            notify = getattr(self, "notify_bar", None)
+            if callable(notify):
+                notify(
+                    "info",
+                    "신호 전용 모드",
+                    f"{order.get('type', '')} {order.get('code', '')} 주문은 기록만 하고 전송하지 않았습니다.",
                 )
             return
         if self._manual_order_live_guard_required():

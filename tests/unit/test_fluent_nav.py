@@ -126,27 +126,15 @@ class TestWorkspaceRailWiring(unittest.TestCase):
         host._sync_fluent_nav(1)
         self.assertEqual(host.fluent_nav.current(), 1)
 
-    def test_running_block_keeps_tab_and_resyncs_rail(self):
+    def test_running_session_navigates_without_dialog(self):
+        """화면 이동은 매매를 멈추지 않으므로 실행 중에도 확인을 묻지 않는다."""
         host = _host(running=True)
         lst = _top_list(host.fluent_nav)
-        # 실제 마우스 클릭처럼 레일 선택이 먼저 바뀌었다고 가정
-        lst.setCurrentRow(3)
-        with patch.object(
-            QMessageBox, "question", return_value=QMessageBox.StandardButton.No
-        ):
+        with patch.object(QMessageBox, "question") as question:
             lst.itemClicked.emit(lst.item(3))
-        self.assertEqual(host.main_tabs.currentIndex(), 0)
-        self.assertEqual(host.fluent_nav.current(), 0)
-
-    def test_running_allow_moves_both(self):
-        host = _host(running=True)
-        lst = _top_list(host.fluent_nav)
-        with patch.object(
-            QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes
-        ):
-            lst.itemClicked.emit(lst.item(1))
-        self.assertEqual(host.main_tabs.currentIndex(), 1)
-        self.assertEqual(host.fluent_nav.current(), 1)
+        question.assert_not_called()
+        self.assertEqual(host.main_tabs.currentIndex(), 3)
+        self.assertEqual(host.fluent_nav.current(), 3)
 
     def test_bottom_actions_dispatch_to_view_handlers(self):
         host = _host(running=False)

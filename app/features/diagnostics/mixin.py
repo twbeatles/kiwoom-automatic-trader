@@ -3,11 +3,10 @@
 import datetime
 from typing import Any, Dict, List, cast
 
-from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QTableWidgetItem
 
 from app.mixins._typing import TraderMixinBase
+from app.support.components.tables import set_cell
 from app.support.theme import table_status_color
 from app.support.ui_text import (
     display_action_policy,
@@ -203,13 +202,7 @@ class DiagnosticsMixin(TraderMixinBase):
 
                 _theme = str(getattr(self, "current_theme", "dark") or "dark")
                 for col, text in enumerate(values):
-                    item = self.diagnostic_table.item(row, col)
-                    if item is None:
-                        item = QTableWidgetItem(str(text))
-                        item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-                        self.diagnostic_table.setItem(row, col, item)
-                    elif item.text() != str(text):
-                        item.setText(str(text))
+                    item = set_cell(self.diagnostic_table, row, col, text)
                     if col == 9:
                         state = str(text).lower()
                         if state == "error":

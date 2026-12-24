@@ -5,14 +5,29 @@ import logging
 import os
 import sys
 import winreg
+from html import escape
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QAction, QIcon, QKeySequence, QShortcut, QTextCursor
-from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
+from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtGui import (
+    QAction,
+    QDesktopServices,
+    QIcon,
+    QKeySequence,
+    QShortcut,
+    QTextCursor,
+)
+from PySide6.QtWidgets import (
+    QApplication,
+    QMenu,
+    QMessageBox,
+    QSystemTrayIcon,
+    QTableWidget,
+)
 
 from app.features.ui_build.workspaces import WORKSPACE_LABELS
 from app.support.components.helpers import set_trading_badge
+from app.support.components.tables import scale_table
 from app.support.theme import apply_theme
 from app.support.theme import clamp_theme_mode as _clamp_theme_mode
 from app.support.theme import log_level_color as _log_level_color
@@ -21,6 +36,7 @@ from app.support.theme import resolve_theme_name as _resolve_theme_name
 from app.support.theme import set_ui_density as _set_ui_density
 from app.support.theme import set_ui_font_scale as _set_ui_font_scale
 from app.support.ui_scale import next_scale_step as _next_scale_step
+from app.support.ui_text import combo_value, set_combo_value
 from config import Config
 from ui_dialogs import HelpDialog
 
@@ -29,7 +45,7 @@ from ._typing import TraderMixinBase
 
 class SystemShellMixin(TraderMixinBase):
     def _setup_logging(self):
-        Path(Config.LOG_DIR).mkdir(exist_ok=True)
+        Path(Config.LOG_DIR).mkdir(parents=True, exist_ok=True)
         self.logger = logging.getLogger("KiwoomTrader")
         self.logger.setLevel(logging.DEBUG)
         self.logger.propagate = False
@@ -80,6 +96,7 @@ class SystemShellMixin(TraderMixinBase):
         assert file_menu is not None
         file_menu.addAction("설정 저장", self._save_settings)
         file_menu.addAction("설정 불러오기", self._load_settings)
+        file_menu.addAction("저장 폴더 열기", self._open_storage_folder)
         file_menu.addSeparator()
         file_menu.addAction("거래내역 내보내기", self._export_csv)
         file_menu.addSeparator()
@@ -87,6 +104,8 @@ class SystemShellMixin(TraderMixinBase):
 
         trading_menu = menubar.addMenu("매매")
         assert trading_menu is not None
+        trading_menu.addAction("API 연결", self.connect_api)
+        trading_menu.addSeparator()
         trading_menu.addAction("매매 시작", self.start_trading)
         trading_menu.addAction("매매 중지", self.stop_trading)
         trading_menu.addSeparator()
@@ -124,9 +143,7 @@ class SystemShellMixin(TraderMixinBase):
             assert _action is not None
             _action.setCheckable(True)
             self._ui_scale_actions[_step] = _action
-        self._density_action = view_menu.addAction(
-            "여유 있는 밀도", self._toggle_ui_density
-        )
+        self._density_action = view_menu.addAction("간격 넓게", self._toggle_ui_density)
         assert self._density_action is not None
         self._density_action.setCheckable(True)
         self._density_action.setToolTip(
@@ -152,7 +169,7 @@ class SystemShellMixin(TraderMixinBase):
             lambda: QMessageBox.information(
                 self,
                 "정보",
-                "키움 자동매매 도우미 v4.5\nKiwoom Pro Algo-Trader\nREST API 기반 + 초보자 친화 UI 개편",
+                "키움 자동매매 도우미 v4.5\nKiwoom Pro Algo-Trader\nREST API 기반",
             ),
         )
 
@@ -161,7 +178,8 @@ class SystemShellMixin(TraderMixinBase):
         if not QSystemTrayIcon.isSystemTrayAvailable():
             return
         self.tray_icon = QSystemTrayIcon(self)
-        self.tray_icon.setIcon(QIcon("icon.png"))
+        icon_root = getattr(sys, "_MEIPASS", Config.BASE_DIR)
+        self.tray_icon.setIcon(QIcon(str(Path(icon_root) / "icon.png")))
         self.tray_icon.setToolTip("키움 자동매매 도우미 v4.5")
 
         tray_menu = QMenu()
@@ -207,15 +225,17 @@ class SystemShellMixin(TraderMixinBase):
             self._rollover_daily_metrics(now=now, reset_baseline=False)
         self.status_time.setText(now.strftime("%H:%M:%S"))
 
+        refresh_session = getattr(self, "_refresh_session_state", None)
+        if callable(refresh_session):
+            refresh_session()
+
         badge_mode = "running" if self.is_running else "idle"
         if badge_mode != self._last_status_badge:
             self._last_status_badge = badge_mode
             if self.is_running:
                 self.status_trading.setText("자동매매 실행중")
-                self.status_trading.setObjectName("tradingActive")
             else:
                 self.status_trading.setText("자동매매 대기중")
-                self.status_trading.setObjectName("tradingOff")
             set_trading_badge(self.status_trading, self.is_running)
 
         if self.schedule.get("enabled", False) and self.is_connected:
@@ -325,7 +345,11 @@ class SystemShellMixin(TraderMixinBase):
         """키보드 단축키 설정."""
         shortcuts = [
             (Config.SHORTCUTS.get("connect", "Ctrl+L"), self.connect_api),
-            (Config.SHORTCUTS.get("start_trading", "Ctrl+S"), self.start_trading),
+            (
+                Config.SHORTCUTS.get("start_trading", "Ctrl+Shift+R"),
+                self.start_trading,
+            ),
+            (Config.SHORTCUTS.get("save_settings", "Ctrl+S"), self._save_settings),
             (Config.SHORTCUTS.get("stop_trading", "Ctrl+Q"), self.stop_trading),
             (
                 Config.SHORTCUTS.get("emergency_stop", "Ctrl+Shift+X"),
@@ -353,6 +377,10 @@ class SystemShellMixin(TraderMixinBase):
             shortcut = QShortcut(QKeySequence(key), self)
             shortcut.activated.connect(callback)
 
+        for index in range(len(WORKSPACE_LABELS)):
+            shortcut = QShortcut(QKeySequence(f"Alt+{index + 1}"), self)
+            shortcut.activated.connect(lambda i=index: self._goto_workspace(i))
+
     def set_ui_density(self, density):
         """UI 밀도 변경 후 현재 테마 재적용 (compact/comfortable)."""
         applied = _set_ui_density(self, density)
@@ -360,7 +388,7 @@ class SystemShellMixin(TraderMixinBase):
         if combo is not None:
             try:
                 combo.blockSignals(True)
-                combo.setCurrentText(applied)
+                set_combo_value(combo, applied)
             finally:
                 try:
                     combo.blockSignals(False)
@@ -403,9 +431,9 @@ class SystemShellMixin(TraderMixinBase):
             _next_scale_step(getattr(self, "ui_font_scale", 1.0), -1)
         )
 
-    def _on_density_changed(self, density):
+    def _on_density_changed(self, _text):
         """UI 밀도 콤보박스 변경 처리."""
-        self.set_ui_density(density)
+        self.set_ui_density(combo_value(self.combo_ui_density, "compact"))
 
     def _refresh_ui_scale_menu(self):
         """보기 메뉴의 UI 크기 체크 상태를 현재 값과 동기화."""
@@ -443,14 +471,19 @@ class SystemShellMixin(TraderMixinBase):
         )
         apply_theme(self, new_theme)
         self.ui_theme_mode = self.current_theme
+        combo = getattr(self, "combo_theme", None)
+        if combo is not None:
+            combo.blockSignals(True)
+            set_combo_value(combo, self.current_theme)
+            combo.blockSignals(False)
         if self.current_theme == "light":
             self.log("라이트 테마 적용")
         else:
             self.log("다크 테마 적용")
 
-    def _on_theme_combo_changed(self, theme):
+    def _on_theme_combo_changed(self, _text):
         """테마 모드 변경 처리 (auto는 OS 추적, dark/light은 고정)."""
-        mode = _clamp_theme_mode(theme)
+        mode = _clamp_theme_mode(combo_value(self.combo_theme, "auto"))
         self.ui_theme_mode = mode
         resolved = _resolve_theme_name(mode)
         if resolved != getattr(self, "current_theme", "dark"):
@@ -523,6 +556,10 @@ class SystemShellMixin(TraderMixinBase):
         if self.sound:
             self.sound.set_enabled(state == Qt.CheckState.Checked.value)
 
+    def _open_storage_folder(self):
+        """설정·거래내역·로그가 저장되는 폴더를 연다."""
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(Config.BASE_DIR)))
+
     def _show_shortcuts(self):
         """단축키 목록 표시."""
         shortcuts_text = "\n".join(
@@ -530,7 +567,8 @@ class SystemShellMixin(TraderMixinBase):
                 "주요 키보드 단축키",
                 "",
                 "  Ctrl+L: API 연결",
-                "  Ctrl+S: 매매 시작",
+                "  Ctrl+Shift+R: 매매 시작",
+                "  Ctrl+S: 설정 저장",
                 "  Ctrl+Q: 매매 중지",
                 "  Ctrl+Shift+X: 긴급 청산",
                 "  Ctrl+F: 종목 검색",
@@ -539,6 +577,7 @@ class SystemShellMixin(TraderMixinBase):
                 "  Ctrl+Shift+P: 프리셋 관리",
                 "  Ctrl+E: CSV 내보내기",
                 "  Ctrl+T: 테마 전환",
+                "  Alt+1 ~ Alt+5: 워크스페이스 이동",
                 "  Ctrl+= / Ctrl+-: UI 글자 확대 / 축소",
                 "  F5: 새로고침",
                 "  F1: 도움말",
@@ -592,44 +631,91 @@ class SystemShellMixin(TraderMixinBase):
         self.logger.info(msg)
 
     def _append_log(self, msg):
-        timestamp = f"[{datetime.datetime.now():%H:%M:%S}]"
-
-        if "실패" in msg or "오류" in msg:
-            color = _log_level_color("error")
-            badge_style = f"color: {_log_level_color('error')}; font-weight: bold;"
-            level_mark = "ERR"
-        elif "경고" in msg or "손실" in msg:
-            color = _log_level_color("warning")
-            badge_style = f"color: {_log_level_color('warning')}; font-weight: bold;"
-            level_mark = "WRN"
-        elif "성공" in msg or "완료" in msg or "시작" in msg:
-            color = _log_level_color("success")
-            badge_style = f"color: {_log_level_color('success')}; font-weight: bold;"
-            level_mark = "SUC"
+        text = str(msg)
+        if "실패" in text or "오류" in text:
+            level = "error"
+        elif "경고" in text or "손실" in text:
+            level = "warning"
+        elif "성공" in text or "완료" in text or "시작" in text:
+            level = "success"
         else:
-            color = _log_level_color("info")
-            badge_style = f"color: {_log_timestamp_color()};"
-            level_mark = "INF"
+            level = "info"
+        entry = (f"{datetime.datetime.now():%H:%M:%S}", level, text)
+        self._log_buffer.append(entry)
 
-        html = f"""
-        <div style="margin-bottom: 2px;">
-            <span style="color: {_log_timestamp_color()}; font-family: monospace;">{timestamp}</span>
-            <span style="{badge_style} margin-left: 4px; margin-right: 4px;">[{level_mark}]</span>
-            <span style="color: {color};">{msg}</span>
-        </div>
-        """
-
-        self.log_text.append(html)
-        self.log_text.moveCursor(QTextCursor.MoveOperation.End)
-        if self.log_text.document().blockCount() > Config.MAX_LOG_LINES:
-            cursor = self.log_text.textCursor()
-            cursor.movePosition(QTextCursor.MoveOperation.Start)
-            for _ in range(50):
-                cursor.movePosition(
-                    QTextCursor.MoveOperation.Down,
-                    QTextCursor.MoveMode.KeepAnchor,
-                )
+        # 지난 로그를 읽는 중이면 새 줄이 와도 스크롤을 빼앗지 않는다
+        bar = self.log_text.verticalScrollBar()
+        position = bar.value()
+        following = position >= bar.maximum() - 4
+        self._write_log_line(entry)
+        document = self.log_text.document()
+        excess = document.blockCount() - Config.MAX_LOG_LINES
+        if excess > 0:
+            cursor = QTextCursor(document)
+            cursor.movePosition(
+                QTextCursor.MoveOperation.NextBlock,
+                QTextCursor.MoveMode.KeepAnchor,
+                excess,
+            )
             cursor.removeSelectedText()
+        bar.setValue(bar.maximum() if following else position)
+
+    def _write_log_line(self, entry):
+        """로그 한 줄. 색은 보조이고, 문제 수준은 항상 글자로도 표시한다."""
+        timestamp, level, text = entry
+        theme = str(getattr(self, "current_theme", "dark"))
+        color = _log_level_color(level, theme)
+        mark = {"error": "오류 ", "warning": "주의 "}.get(level, "")
+        # 성공 로그가 화면을 초록으로 덮지 않도록 문제만 색으로 강조한다
+        body = color if mark else _log_level_color("info", theme)
+        self.log_text.append(
+            f'<span style="color: {_log_timestamp_color(theme)};">{timestamp}</span> '
+            f'<span style="color: {color}; font-weight: 600;">{mark}</span>'
+            f'<span style="color: {body};">{escape(text)}</span>'
+        )
+
+    def _apply_widget_scale(self, scale):
+        """글자 크기가 바뀔 때만 표 열·레일·주문 티켓 폭을 함께 조정한다."""
+        if not hasattr(self, "order_ticket_dock"):
+            return
+        if scale == getattr(self, "_painted_scale", 1.0):
+            return
+        self._painted_scale = scale
+        for table in self.findChildren(QTableWidget):
+            if table.property("numeric_columns") is not None:
+                scale_table(table, scale)
+        self.fluent_nav.set_scale(scale)
+        # 새 글꼴이 위젯 크기에 반영된 다음 폭을 잰다
+        QTimer.singleShot(0, self._fit_scaled_layout)
+
+    def _fit_scaled_layout(self):
+        self._fit_order_ticket_width()
+        self.dashboard_card.fit()
+
+    def _on_theme_applied(self, theme):
+        """QSS 밖의 색(표 셀, 직접 그린 차트, 로그)을 새 테마로 다시 그린다."""
+        for attr in ("candle_chart", "hoga_table"):
+            view = getattr(self, attr, None)
+            if view is not None:
+                view.set_theme(theme)
+        self._apply_widget_scale(float(getattr(self, "ui_font_scale", 1.0) or 1.0))
+        if theme == getattr(self, "_painted_theme", None):
+            return
+        self._painted_theme = theme
+        if hasattr(self, "log_text"):
+            self.log_text.clear()
+            for entry in self._log_buffer:
+                self._write_log_line(entry)
+        codes = set(getattr(self, "universe", {}))
+        self._dirty_codes.update(codes)
+        self._diagnostics_dirty_codes.update(codes)
+        self._market_intel_dirty_codes.update(codes)
+        if hasattr(self, "history_table"):
+            self._refresh_history_table()
+        for attr in ("ranking_table", "condition_table"):
+            table = getattr(self, attr, None)
+            if table is not None:
+                self._recolor_quote_table(table)
 
     def closeEvent(self, a0):
         if a0 is None:
